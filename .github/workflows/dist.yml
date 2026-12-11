@@ -55,7 +55,7 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Kuki/Schmuki/Tisipuki v$version" >> "$GITHUB_STEP_SUMMARY"
+          echo "Kuki-Schmuki-Tisipuki v$version" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Assemble dist/
         run: |
@@ -192,7 +192,7 @@ jobs:
           prefix="$(aws amplify get-branch --app-id "$AMPLIFY_APP_ID" --branch-name "$AMPLIFY_BRANCH_NAME" \
             --query 'branch.displayName' --output text)"
           echo "AMPLIFY_URL=https://$prefix.$domain" >> "$GITHUB_ENV"
-          echo "Deployed Kuki/Schmuki/Tisipuki v$VERSION to $PUBLIC_URL (https://$prefix.$domain, Amplify job $job_id)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Deployed Kuki-Schmuki-Tisipuki v$VERSION to $PUBLIC_URL (https://$prefix.$domain, Amplify job $job_id)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check the live version
         run: |
