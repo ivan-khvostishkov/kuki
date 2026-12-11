@@ -153,6 +153,7 @@ tbody tr:hover { background: var(--surface-hover); }
 #log .s-err { color: var(--warn); }
 #log .pend { color: var(--muted); }
 #log tr.sep td { text-align: center; color: var(--muted); background: #f6f8fa; }
+#logCard h2 { align-items: center; }
 .log-tools { display: inline-flex; align-items: center; gap: 8px; }
 #persistStatus:not(:empty)::before { content: '· '; }
 .iconbtn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; box-shadow: none; position: relative; transition: background 0.2s, color 0.2s, border-color 0.2s; }
@@ -390,7 +391,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.16.0';
+const APP_VERSION = '1.16.1';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
