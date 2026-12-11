@@ -5,7 +5,7 @@
 // cache, so a new version replaces the old cache. Freshness does not depend on it, though: every time
 // the app opens from the cache, its files are also fetched in the background, and when they changed,
 // the cache is updated and the open page offers a reload.
-const APP_VERSION = '1.9.3';
+const APP_VERSION = '1.9.4';
 const CACHE = `kuki-${APP_VERSION}`;
 const SHELL = [
     './',

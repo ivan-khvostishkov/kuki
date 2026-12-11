@@ -165,7 +165,9 @@ tfoot.print-spacer { display: none; }
     html, body { background: #fff; }
     body { min-height: 0; display: block; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .print-only { display: block; }
-    .header-actions, #help, footer { display: none !important; }
+    .header-actions, #help:not(.open), footer, #help a.donate { display: none !important; }
+    /* An open "What is this" prints too, after the results, for readers of the report. */
+    #help.open { order: 99; break-inside: auto; break-before: page; }
     /* Repeated on every printed page, so each page shows which version and which report it belongs to. */
     #printFoot { position: fixed; bottom: 0; left: 0; right: 0; text-align: right; font-family: var(--mono); font-size: 8px; color: var(--muted); background: #fff; padding-top: 2px; }
     body { padding-bottom: 14px; }
@@ -346,7 +348,7 @@ tfoot.print-spacer { display: none; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.9.3';
+const APP_VERSION = '1.9.4';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
