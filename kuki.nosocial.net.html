@@ -153,14 +153,14 @@ tbody tr:hover { background: var(--surface-hover); }
 #log .s-err { color: var(--warn); }
 #log .pend { color: var(--muted); }
 #log tr.sep td { text-align: center; color: var(--muted); background: #f6f8fa; }
-.persist-row { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; background: #f6f8fa; }
-.persist { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; color: var(--text); }
-.persist input { margin: 0; width: 18px; height: 18px; accent-color: var(--accent); }
-#persistStatus { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); }
-.linkbtn { margin-left: auto; background: none; border: 0; padding: 0; font: inherit; font-size: 0.85rem; color: var(--accent); text-decoration: underline; cursor: pointer; box-shadow: none; }
-.linkbtn:hover { color: var(--accent-hover); background: none; box-shadow: none; }
-.persist-row.on { border-color: var(--accent); background: #eff6ff; }
-#log .na, .na { color: var(--faint); }
+.log-tools { display: inline-flex; align-items: center; gap: 8px; }
+#persistStatus:not(:empty)::before { content: '· '; }
+.iconbtn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; box-shadow: none; position: relative; transition: background 0.2s, color 0.2s, border-color 0.2s; }
+.iconbtn:hover { color: var(--accent); border-color: var(--accent); background: transparent; box-shadow: none; }
+.iconbtn .ico { width: 16px; height: 16px; fill: none; }
+.iconbtn.on, .iconbtn.on:hover { color: var(--accent); border-color: var(--accent); background: #eff6ff; }
+.iconbtn:focus-within { outline: 2px solid var(--accent-glow); outline-offset: 1px; }
+.vh { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }#log .na, .na { color: var(--faint); }
 #help { display: none; }
 #help.open { display: block; }
 #help p, #help li { font-size: 0.88rem; line-height: 1.5; color: var(--text-2); }
@@ -189,7 +189,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
     html, body { background: #fff; }
     body { min-height: 0; display: block; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .print-only { display: block; }
-    .persist-row { display: none; }
+    .iconbtn { display: none !important; }
     .header-actions, #help:not(.open), footer, #help a.donate { display: none !important; }
     /* An open "What is this" prints too, after the results, for readers of the report. */
     #help.open { order: 99; break-inside: auto; break-before: page; }
@@ -240,8 +240,8 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
         <button id="pinBtn" type="button" class="icon ghost" title="Location: off" aria-label="Location" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21.5s-7-6.2-7-11.8a7 7 0 0 1 14 0c0 5.6-7 11.8-7 11.8Z"/><circle cx="12" cy="9.7" r="2.6"/></svg></button>
         <button id="heartBtn" type="button" class="icon ghost" title="Heartbeat sound: off" aria-label="Heartbeat sound" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.4 7.6 3.6 4 7.2 4c2 0 3.6 1.1 4.8 2.8C13.2 5.1 14.8 4 16.8 4c3.6 0 5.8 3.6 4.5 7.1-1.8 4.8-9.3 9.4-9.3 9.4Z"/></svg></button>
         <button id="pauseBtn" type="button" class="icon" title="Pause" aria-label="Pause"><svg class="ico ico-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="ico ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.5-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8Z"/></svg></button>
-        <button id="downloadBtn" type="button" class="icon ghost" title="Download the report (HTML)" aria-label="Download the report"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 16v4h16v-4"/></svg></button>
         <button id="envBtn" type="button" class="icon ghost on" title="Browser card: shown" aria-label="Browser card" aria-pressed="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><circle cx="6" cy="6.5" r="0.4" fill="currentColor"/><circle cx="8.5" cy="6.5" r="0.4" fill="currentColor"/></svg></button>
+        <button id="downloadBtn" type="button" class="icon ghost" title="Download the report (HTML)" aria-label="Download the report"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 16v4h16v-4"/></svg></button>
         <button id="helpBtn" type="button" class="icon ghost" title="Help" aria-label="Help" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.2 9.3a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.4-2.8 4.2"/><circle cx="12" cy="17.6" r="0.4" fill="currentColor"/></svg></button>
     </div>
     <!-- Printed reports only: top-right of page one, a clickable link back to the live tool. -->
@@ -281,7 +281,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, shown by default). Hide it to keep the live metrics on one screen, with the log below. Reports always include it.</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
-            Local storage stays empty unless you tick <b>persist</b> on the log: then the log is kept there under one key, <code>kuki.log</code>, and survives restarts; untick it to remove it.
+            Local storage stays empty unless you turn on <b>persist</b> (the storage button on the log): then the log is kept there under one key, <code>kuki.log</code>, and survives restarts; turn it off to remove it. The bin button next to it clears the log and all metrics.
             Anything else the Browser card counts was put there by you or a browser extension. To look yourself:</p>
         <ul>
             <li><b>Chrome, Edge, Opera</b> (desktop and Android): the icon left of the address → Cookies and site data. On desktop also F12 (⌥⌘I on a Mac) → Application → Storage.</li>
@@ -360,8 +360,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
     </section>
 
     <section class="card" id="logCard">
-        <h2><span>Log (newest first)</span><span id="logCount">0&nbsp;requests</span></h2>
-        <div class="persist-row"><label class="persist" title="Keep the log in this browser's local storage, so it survives restarts"><input type="checkbox" id="persistBox">persist</label><span id="persistStatus"></span><button type="button" id="clearLog" class="linkbtn">clear log</button></div>
+        <h2><span>Log (newest first)</span><span class="log-tools"><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span><label id="persistBtn" class="iconbtn" title="Persist log: off"><input type="checkbox" id="persistBox" class="vh" aria-label="Persist log"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13"/><path d="M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg></label><button type="button" id="clearLog" class="iconbtn" title="Clear log" aria-label="Clear log"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></button></span></h2>
         <div class="scroll-x">
             <table id="log">
                 <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th><th>location</th><th>accuracy</th></tr></thead>
@@ -391,7 +390,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.15.0';
+const APP_VERSION = '1.16.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -667,7 +666,9 @@ let totalShown = 0;
 function renderLogCount() {
     $('logCount').textContent = `${totalShown}\u00a0requests`;
     $('persistStatus').textContent = logStore.on ? logStore.status() : '';
-    $('persistStatus').parentElement.classList.toggle('on', logStore.on);
+    const pb = $('persistBtn');
+    pb.classList.toggle('on', logStore.on);
+    if (!$('persistBox').disabled) pb.title = logStore.on ? 'Persist log: on (click to remove stored data)' : 'Persist log: off';
 }
 function fillRow(tr, lane, rec) {
     const td = tr.children;
@@ -1097,7 +1098,7 @@ function reportFile() {
     doc.classList.add('snapshot');
     doc.querySelector('#card-env').classList.remove('hidden');
     doc.classList.remove('foot-repeat');
-    doc.querySelectorAll('script:not(#footDetect), link[rel=manifest], link[rel=apple-touch-icon], #updateNote, .header-actions, footer, .persist-row, #help:not(.open)')
+    doc.querySelectorAll('script:not(#footDetect), link[rel=manifest], link[rel=apple-touch-icon], #updateNote, .header-actions, footer, .iconbtn, #help:not(.open)')
         .forEach((el) => el.remove());
     const name = `${document.title}.html`;
     afterPrint();
