@@ -171,6 +171,11 @@ footer a:hover { color: var(--accent); }
 tfoot.print-spacer { display: none; }
 #printLink { color: var(--accent); font-family: var(--mono); font-size: 0.95rem; font-weight: 600; text-decoration: none; margin-left: auto; text-align: right; }
 #printMeta { font-size: 0.85rem; color: var(--text-2); font-family: var(--mono); }
+/* A downloaded report: a still copy of the page, shown on screen the way it prints. */
+html.snapshot .print-only { display: block; }
+html.snapshot #help.open { order: 99; }
+html.snapshot .subtitle.ver, html.snapshot #help a.donate { display: none; }
+html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 20px 20px; }
 @media print {
     @page { size: A4 landscape; margin: 10mm; }
     html, body { background: #fff; }
@@ -227,7 +232,7 @@ tfoot.print-spacer { display: none; }
         <button id="pinBtn" type="button" class="icon ghost" title="Location: off" aria-label="Location" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21.5s-7-6.2-7-11.8a7 7 0 0 1 14 0c0 5.6-7 11.8-7 11.8Z"/><circle cx="12" cy="9.7" r="2.6"/></svg></button>
         <button id="heartBtn" type="button" class="icon ghost" title="Heartbeat: off" aria-label="Heartbeat" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.4 7.6 3.6 4 7.2 4c2 0 3.6 1.1 4.8 2.8C13.2 5.1 14.8 4 16.8 4c3.6 0 5.8 3.6 4.5 7.1-1.8 4.8-9.3 9.4-9.3 9.4Z"/></svg></button>
         <button id="pauseBtn" type="button" class="icon" title="Pause" aria-label="Pause"><svg class="ico ico-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="ico ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.5-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8Z"/></svg></button>
-        <button id="printBtn" type="button" class="icon ghost" title="Print, or save as PDF" aria-label="Print, or save as PDF"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z" fill="var(--surface)"/><circle cx="17.5" cy="11" r="0.6" fill="currentColor"/></svg></button>
+        <button id="downloadBtn" type="button" class="icon ghost" title="Download the report (HTML)" aria-label="Download the report"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 16v4h16v-4"/></svg></button>
         <button id="helpBtn" type="button" class="icon ghost" title="Help" aria-label="Help" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.2 9.3a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.4-2.8 4.2"/><circle cx="12" cy="17.6" r="0.4" fill="currentColor"/></svg></button>
     </div>
     <!-- Printed reports only: top-right of page one, a clickable link back to the live tool. -->
@@ -255,8 +260,9 @@ tfoot.print-spacer { display: none; }
             (looked up over encrypted DNS-over-HTTPS straight from 1.1.1.1 and 8.8.8.8, so your provider's DNS neither answers nor sees these lookups), not necessarily the one your browser used. Connection and header timing, header bytes and bytes sent are
             visible to a page only when the server sends <code>Timing-Allow-Origin</code>. AWS checkip does not, so <b>response</b> is measured as the moment the response headers arrive, and <b>read</b>
             counts body bytes only. Behind an IPv6-to-IPv4 NAT64 gateway the IPv6 lane cannot tell the difference.</p>
-        <p><b>Print</b> (printer button) turns the page into a report of everything measured so far, with the date and time in UTC, ready to send as a document.
-            In the print dialog, choose "Save as PDF" as the printer. A long run means a long log, so pause first or print just the first pages if you only need the summary.</p>
+        <p><b>Report</b> (download button) saves everything measured so far as one HTML file, with the date and time in UTC, ready to send as a document.
+            Open it in any browser and print it; to get a PDF, choose "Save as PDF" as the printer. In the app added to an iPhone home screen, which cannot download or print, the button opens the share sheet instead.
+            A long run means a long log, so pause first or print just the first pages if you only need the summary.</p>
         <p>Browsers slow timers in background tabs, so keep this tab visible for 1-second spacing; the send-interval figures show when that went wrong.</p>
         <p><b>Heartbeat</b> (heart button, off by default). Plays a soft "lub-dub" with every second's requests and two short high beeps when one fails or times out, or when the page stops measuring,
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
@@ -359,19 +365,22 @@ tfoot.print-spacer { display: none; }
 <div id="updateNote" class="update-note" hidden>A new version is ready. <a href="./">Reload</a> to use it (this restarts the measurements).</div>
 <footer>Kuki.Schmuki.Tisipuki:// <span id="footVersion"></span> <a href="https://nosocial.net" target="_blank" rel="noopener">@NoSocial.Net</a> · <a href="https://kuki.nosocial.net">kuki.nosocial.net</a> · Runs entirely in your browser, no data leaves it except the checkip and DNS lookups · <a href="https://github.com/sponsors/ivan-khvostishkov" target="_blank" rel="noopener noreferrer">Donate</a></footer>
 
+<script id="footDetect">
+// Blink (Chrome, Edge, Opera on desktop and Android) and Gecko (Firefox outside iOS) repeat fixed elements per printed page.
+// Kept in downloaded reports too, so the report decides this in the browser that prints it.
+(() => {
+    const ua = navigator.userAgent;
+    const blink = !!navigator.userAgentData || /\b(Chrome|Chromium)\/\d/.test(ua);
+    const gecko = /\bFirefox\/\d/.test(ua) && !/\bFxiOS\//.test(ua);
+    if (blink || gecko) document.documentElement.classList.add('foot-repeat');
+})();
+</script>
 <script>
 (() => {
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.11.1';
-{
-    // Blink (Chrome, Edge, Opera on desktop and Android) and Gecko (Firefox outside iOS) repeat fixed elements per printed page.
-    const ua = navigator.userAgent;
-    const blink = !!navigator.userAgentData || /\b(Chrome|Chromium)\/\d/.test(ua);
-    const gecko = /\bFirefox\/\d/.test(ua) && !/\bFxiOS\//.test(ua);
-    if (blink || gecko) document.documentElement.classList.add('foot-repeat');
-}
+const APP_VERSION = '1.12.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1034,7 +1043,34 @@ function afterPrint() {
 }
 window.addEventListener('beforeprint', preparePrint);
 window.addEventListener('afterprint', afterPrint);
-$('printBtn').addEventListener('click', () => { preparePrint(); window.print(); });
+// The report as one HTML file: the page as it is now, without its scripts and controls. Open it and print it, or keep it.
+function reportFile() {
+    preparePrint();
+    const doc = document.documentElement.cloneNode(true);
+    doc.classList.add('snapshot');
+    doc.classList.remove('foot-repeat');
+    doc.querySelectorAll('script:not(#footDetect), link[rel=manifest], link[rel=apple-touch-icon], #updateNote, .header-actions, footer, .persist-row, #help:not(.open)')
+        .forEach((el) => el.remove());
+    const name = `${document.title}.html`;
+    afterPrint();
+    return new File(['<!DOCTYPE html>\n' + doc.outerHTML], name, { type: 'text/html' });
+}
+async function downloadReport() {
+    const file = reportFile();
+    // A home-screen app on an iPhone has no downloads and no printing: hand the file to the share sheet instead.
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (standalone && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file] }); return; }
+        catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const url = URL.createObjectURL(file);
+    const a = Object.assign(document.createElement('a'), { href: url, download: file.name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+$('downloadBtn').addEventListener('click', downloadReport);
 
 $('helpBtn').addEventListener('click', () => {
     const open = $('help').classList.toggle('open');
