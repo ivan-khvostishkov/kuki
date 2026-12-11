@@ -13,6 +13,7 @@ in a browser; it needs no server or build step.
 - Log (newest first): connect, request, response and rtt latency; HTTP status; bytes sent and read per request and in total.
 - Browser card: the User-Agent string and client hints the browser sends, and how many cookies, local and session storage keys, other site data and service workers this site has. All of them must be 0: the page stores nothing. It also shows the TLS certificate SHA-256 fingerprints of kuki.nosocial.net and both checkip hosts. The deploy workflow records them from GitHub's network, so you can compare them with what your own browser shows. The help (?) explains how, and how to check storage and turn on encrypted DNS in each major browser.
 - IP addresses link to their page on bgp.he.net.
+- Works offline, and can be installed as an app ("Add to Home Screen" or "Install app"). A service worker (`sw.js`) keeps the app's own files in the browser's cache, so it opens instantly even without internet. It starts measuring right away: the failures are logged, and the stats are already running when the connection comes back. Requests to checkip and the DNS resolvers never go through the cache.
 - Heartbeat (heart button, off by default): a soft "lub-dub" with every second's requests, and two high beeps when a request fails or times out. The sound channel opens once and plays continuously until it is turned off; nothing is restarted or rewound. One `<audio>` element loops near silence the whole time, because a playing media element is what phones keep running with the screen locked. The beats are scheduled into one Web Audio channel that also stays open. Each tick also schedules the beeps 2.5 s ahead and cancels the previous ones. So if the page is ever frozen, the audio system plays them by itself. It also asks for GPS and logs every request's location with an Apple Maps link; the location never leaves the page. The lock screen shows "Kuki.Schmuki.Tisipuki://" as the player.
 - Print (printer button): prints the results as a report (date and time in UTC; landscape on desktop, portrait on a phone) to send as a document. Choose "Save as PDF" in the print dialog.
 - Aggregates per lane: n, avg, stddev, and the 1σ/2σ/3σ percentiles (p68.27/p95.45/p99.73), min and max. Also shows the send interval and its jitter, and RTT jitter (RFC 3550).
@@ -23,9 +24,9 @@ Those columns show `n/a`; bytes sent is an estimate of the HTTP/1.1-equivalent r
 
 ## Release and deploy
 
-The version lives in one place: `const APP_VERSION = 'x.y.z';` in `kuki.nosocial.net.html`. Bump it for every release; the footer shows it.
+The version lives in one place: `const APP_VERSION = 'x.y.z';` in `kuki.nosocial.net.html`; the footer shows it. Nothing needs bumping for a deploy. The workflow stamps every build as `APP_VERSION+commit` into the page and `sw.js`. Every commit therefore names a new service-worker cache, installed apps pick up the new build in the background, and an open page offers a reload instead of losing its stats.
 
-`.github/workflows/dist.yml` builds `dist/`: `kuki.nosocial.net.html` copied to `index.html` (what Amplify serves for `/`) and kept under its own name, plus `customHttp.yml` on every push and uploads it as an artifact. GitHub serves that artifact as a zip that can go straight into Amplify's "Deploy without Git provider".
+`.github/workflows/dist.yml` builds `dist/`: `kuki.nosocial.net.html` copied to `index.html` (what Amplify serves for `/`) and kept under its own name, plus `sw.js`, `manifest.webmanifest`, `icons/` and `customHttp.yml` on every push and uploads it as an artifact. GitHub serves that artifact as a zip that can go straight into Amplify's "Deploy without Git provider".
 To deploy from Actions, open Actions → dist → Run workflow and tick "Deploy to AWS Amplify". The deploy job needs these repository settings:
 
 - Secrets: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` (only for temporary credentials)

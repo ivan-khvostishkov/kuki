@@ -67,7 +67,23 @@ jobs:
           mkdir -p dist
           cp kuki.nosocial.net.html dist/index.html
           cp kuki.nosocial.net.html dist/kuki.nosocial.net.html
+          cp sw.js manifest.webmanifest dist/
+          cp -r icons dist/
           cp deploy/customHttp.yml dist/
+
+      - name: Stamp the build
+        run: |
+          set -euo pipefail
+          # APP_VERSION + short commit: unique for every commit, so the service
+          # worker's cache name changes on every deploy without bumping
+          # anything by hand, and installed apps pick up the new build.
+          build="${{ steps.version.outputs.version }}+${GITHUB_SHA::7}"
+          sed -i "s|__BUILD__|$build|g" dist/sw.js dist/index.html dist/kuki.nosocial.net.html
+          if grep -l '__BUILD__' dist/sw.js dist/index.html dist/kuki.nosocial.net.html; then
+            echo "::error::__BUILD__ placeholder left unstamped"
+            exit 1
+          fi
+          echo "Build $build" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Record TLS certificate fingerprints
         run: |
@@ -110,7 +126,7 @@ jobs:
       - name: Verify bundle
         run: |
           set -euo pipefail
-          for f in index.html kuki.nosocial.net.html customHttp.yml; do
+          for f in index.html kuki.nosocial.net.html sw.js manifest.webmanifest icons/icon.svg icons/icon-180.png icons/icon-192.png icons/icon-512.png customHttp.yml; do
             if [ ! -s "dist/$f" ]; then
               echo "::error::dist/$f is missing or empty"
               exit 1

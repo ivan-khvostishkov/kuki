@@ -24,3 +24,9 @@ customHeaders:
         value: 'no-cache'
       - key: 'Expires'
         value: '0'
+
+  # The web app manifest needs its own type to be recognised.
+  - pattern: '/manifest.webmanifest'
+    headers:
+      - key: 'Content-Type'
+        value: 'application/manifest+json'
