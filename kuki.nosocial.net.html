@@ -317,7 +317,7 @@ footer a:hover { color: var(--accent); }
 (() => {
 'use strict';
 
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -659,70 +659,86 @@ function meanAbsDiff(a) {
 }
 
 // ---------- heartbeat: sound on every tick, so polling goes on with the screen locked ----------
-// Off by default. Turning it on starts one <audio> element looping a sound made right here, and it keeps
-// playing until it is turned off: stopping and restarting audio lags and drops beats. A playing media
-// element is what phones keep running with the screen locked (the same way a video keeps playing), so the
-// page, its timers and the measurements go on in a pocket.
-// The 3-second loop holds: a "lub-dub" at 0 s, silence, and an alarm tone at 2 s. Every tick jumps back to
-// 0 s, so normally only the beat is heard, once per second, in step with the requests. A failed or timed-out
-// request jumps to the alarm. If the page is ever frozen, nothing jumps back: the loop plays on into the
-// alarm by itself, so a stalled measurement is heard as well.
+// Off by default. Turning it on opens the sound channel once and keeps it open, playing continuously,
+// until it is turned off: nothing is stopped, restarted or rewound in between, because that lags.
+//  - An <audio> element loops a near-silent track the whole time. A playing media element is what phones
+//    keep running with the screen locked (the same way a video keeps playing), so the page, its timers and
+//    the measurements go on in a pocket.
+//  - The beats go into one Web Audio channel that also stays open, scheduled on its own clock: a "lub-dub"
+//    with every tick's requests, two high beeps when a request fails or times out.
+//  - Each tick also schedules the beeps 2.5 s ahead and cancels the previous ones. If the page is ever
+//    frozen, no tick cancels them, and the audio system plays them by itself: a stalled measurement is heard.
 // Turning it on also starts GPS: every request then logs where it was made, linked to Apple Maps.
 // The location never leaves this page.
 const heartbeat = (() => {
-    const RATE = 22050, LOOP_S = 3, ALARM_AT = 2;
-    let el = null, url = null, watchId = null;
+    const WATCHDOG_S = 2.5;
+    let ctx = null, master = null, el = null, url = null, keepAlive = null, watchdog = [], watchId = null;
     let fix = null, geoState = 'off';
     const btn = $('heartBtn');
 
-    function makeWav() {
-        const n = RATE * LOOP_S;
-        const pcm = new Float32Array(n);
-        const add = (at, len, wave, f0, f1, vol, attack) => { // one tone with a frequency sweep and a fast decay
-            let ph = 0;
-            const i0 = Math.round(at * RATE), m = Math.round(len * RATE);
-            for (let i = 0; i < m && i0 + i < n; i++) {
-                const t = i / RATE;
-                const f = f0 * Math.pow(f1 / f0, Math.min(1, t / (len * 0.7)));
-                ph += 2 * Math.PI * f / RATE;
-                const env = t < attack ? t / attack : Math.exp(-(t - attack) / (len / 5));
-                const x = wave === 'tri' ? (2 / Math.PI) * Math.asin(Math.sin(ph)) : Math.sin(ph);
-                pcm[i0 + i] += vol * env * x;
-            }
-        };
-        add(0.02, 0.18, 'tri', 150, 70, 0.9, 0.012);   // lub
-        add(0.19, 0.18, 'tri', 140, 65, 0.6, 0.012);   // dub
-        add(ALARM_AT, 0.14, 'sin', 880, 880, 0.35, 0.01);         // alarm: two short high beeps
-        add(ALARM_AT + 0.2, 0.14, 'sin', 880, 880, 0.35, 0.01);
-        // A faint hum under the silence keeps the output from ever being "idle".
-        for (let i = 0; i < n; i++) pcm[i] += 0.002 * Math.sin(2 * Math.PI * 200 * i / RATE);
+    // One second of near silence (a faint low hum, so the output is never "idle"), as a WAV for the <audio> loop.
+    function silentWav() {
+        const RATE = 8000, n = RATE;
         const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
         const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
         str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
         v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
         v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
         str(36, 'data'); v.setUint32(40, n * 2, true);
-        for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 32767, true);
+        for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(60 * Math.sin(2 * Math.PI * 100 * i / RATE)), true); // 100 Hz: whole cycles per loop, no click
         return new Blob([buf], { type: 'audio/wav' });
     }
-    function wake() { if (el && el.paused) el.play().catch(() => {}); }
+    function tone(at, wave, f0, f1, len, vol) { // one tone with a pitch sweep and a fast decay; returns it so it can be cancelled
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = wave;
+        o.frequency.setValueAtTime(f0, at);
+        if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, at + len * 0.7);
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(vol, at + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+        o.connect(g).connect(master);
+        o.start(at);
+        o.stop(at + len + 0.02);
+        return o;
+    }
+    const beeps = (at) => [tone(at, 'sine', 880, 880, 0.14, 0.35), tone(at + 0.2, 'sine', 880, 880, 0.14, 0.35)];
+    function cancelWatchdog() { for (const o of watchdog) { try { o.stop(0); } catch (e) { /* already stopped */ } } watchdog = []; }
+    function wake() { // phones suspend audio on interruptions (calls, other apps); pick it up again
+        if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
+        if (el && el.paused) el.play().catch(() => {});
+    }
 
     async function start() {
-        // iOS/Safari: "playback" keeps the sound going with the ring/silent switch off and the screen locked.
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) { alert('This browser has no Web Audio, so the heartbeat cannot play.'); return false; }
+        // iOS/Safari: "playback" keeps sound going with the ring/silent switch off and the screen locked.
         try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older Safari */ }
-        url = URL.createObjectURL(makeWav());
+
+        url = URL.createObjectURL(silentWav());
         el = document.createElement('audio');
         el.setAttribute('playsinline', '');
         el.loop = true;
-        el.preload = 'auto';
         el.src = url;
         document.body.append(el); // in the page, so the browser treats it as the page's media
         try { await el.play(); }
         catch (e) { alert('The browser did not allow sound: ' + (e && e.message)); stop(); return false; }
 
+        ctx = new AC({ latencyHint: 'playback' });
+        master = ctx.createGain();
+        master.gain.value = 0.8;
+        master.connect(ctx.destination);
+        keepAlive = ctx.createOscillator(); // inaudible, keeps the channel busy between beats
+        const kg = ctx.createGain();
+        kg.gain.value = 0.0005;
+        keepAlive.frequency.value = 30;
+        keepAlive.connect(kg).connect(master);
+        keepAlive.start();
+        await ctx.resume().catch(() => {});
+        ctx.addEventListener('statechange', wake);
+
         if ('mediaSession' in navigator) {
             try {
-                navigator.mediaSession.metadata = new MediaMetadata({ title: 'Kuki.Schmuki.Tisipuki:// heartbeat', artist: '@NoSocial.Net', album: 'Polling checkip every second' });
+                navigator.mediaSession.metadata = new MediaMetadata({ title: 'Kuki.Schmuki.Tisipuki://' });
                 navigator.mediaSession.setActionHandler('pause', () => toggle(false));
                 navigator.mediaSession.setActionHandler('stop', () => toggle(false));
                 navigator.mediaSession.setActionHandler('play', () => wake());
@@ -744,6 +760,8 @@ const heartbeat = (() => {
     function stop() {
         if (watchId != null) navigator.geolocation.clearWatch(watchId);
         watchId = null; fix = null; geoState = 'off';
+        if (ctx) { cancelWatchdog(); ctx.close().catch(() => {}); }
+        ctx = null; master = null; keepAlive = null;
         if (el) { el.pause(); el.removeAttribute('src'); el.load(); el.remove(); el = null; }
         if (url) { URL.revokeObjectURL(url); url = null; }
         if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'none'; navigator.mediaSession.metadata = null; } catch (e) { /* ignore */ } }
@@ -761,17 +779,21 @@ const heartbeat = (() => {
 
     return {
         beat() {
-            if (!el) return;
-            el.currentTime = 0;
+            if (!ctx) return;
             wake();
+            const t = ctx.currentTime + 0.02;
+            tone(t, 'triangle', 150, 70, 0.18, 0.9);         // lub (high enough for a phone speaker)
+            tone(t + 0.17, 'triangle', 140, 65, 0.18, 0.6);  // dub
+            cancelWatchdog();
+            watchdog = beeps(t + WATCHDOG_S);
             btn.classList.add('beat');
             setTimeout(() => btn.classList.remove('beat'), 150);
         },
         miss() {
-            if (!el) return;
-            el.currentTime = ALARM_AT;
-            wake();
+            if (!ctx) return;
+            beeps(ctx.currentTime + 0.02);
         },
+        idle() { if (ctx) cancelWatchdog(); }, // paused on purpose: no ticks, no alarm
         location() { return { fix, geoState, on: !!el }; }
     };
 })();
@@ -822,6 +844,7 @@ function setRunState() {
 $('pauseBtn').addEventListener('click', () => {
     paused = !paused;
     clearTimeout(timer);
+    if (paused) heartbeat.idle();
     if (!paused) {
         anchor = performance.now();
         tickNo = 0;
