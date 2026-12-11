@@ -12,7 +12,7 @@ in a browser; it needs no server or build step.
 - IPv6 lane: `https://checkip.global.api.aws/` (dual-stack). The badge shows whether the reply came over IPv6 or fell back to IPv4.
 - Server address: the host's A or AAAA records, asked of both 1.1.1.1 (Cloudflare) and 8.8.8.8 (Google) over DNS-over-HTTPS. The lookups are encrypted and skip your provider's DNS. The resolvers are reached by IP address, so their own names are not looked up in plain text either; `cloudflare-dns.com` and `dns.google` are only a fallback.
 - Polls both lanes every 1 s, concurrently. Each request is cut off after 2 s connect plus 2 s response. Timeouts and errors count as 4000 ms in the aggregates.
-- Log (newest first): connect, request, response and rtt latency; HTTP status; bytes sent and read per request and in total.
+- Log (newest first): response and rtt latency; HTTP status; bytes sent and read per request and in total.
 - Browser card: the User-Agent string and client hints the browser sends, and how many cookies, local and session storage keys, other site data and service workers this site has. All of them must be 0: the page stores nothing. It also shows the TLS certificate SHA-256 fingerprint of kuki.nosocial.net, recorded on a trusted network and listed below, so you can compare it with what your own browser shows. The help (?) explains how, and how to check storage and turn on encrypted DNS in each major browser.
 - IP addresses link to their page on bgp.he.net.
 - Location (pin button, off by default): asks for the location and logs it with every request: rounded coordinates with an Apple Maps link, plus an accuracy column with the age of the fix and its error radius. The location never leaves the page.
@@ -22,8 +22,8 @@ in a browser; it needs no server or build step.
 - Aggregates per lane: n, avg, stddev, and the 1σ/2σ/3σ percentiles (p68.27/p95.45/p99.73), min and max. Also shows the send interval and its jitter, and RTT jitter (RFC 3550).
 
 Browser limits: a page cannot pin the IP family, and cannot see the peer address it connected to. Without a
-`Timing-Allow-Origin` header it also cannot see connect and request timing or header byte counts, and AWS checkip sends no such header.
-Those columns show `n/a`; bytes sent is an estimate of the HTTP/1.1-equivalent request size.
+`Timing-Allow-Origin` header it also cannot see connection timing or header byte counts, and AWS checkip sends no such header,
+so bytes sent is an estimate of the HTTP/1.1-equivalent request size.
 
 ## TLS certificate fingerprint
 

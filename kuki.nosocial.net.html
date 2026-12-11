@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>Kuki.Schmuki.Tisipuki:// @NoSocial.Net - IPv4 / IPv6 Reachability &amp; Latency Monitor</title>
-<meta name="description" content="Shows your public IPv4 and IPv6 address and polls AWS checkip every second, logging connect, request, response and round-trip latency with avg, stddev and 1/2/3-sigma percentiles.">
+<meta name="description" content="Shows your public IPv4 and IPv6 address and polls AWS checkip every second, logging response and round-trip latency with avg, stddev and 1/2/3-sigma percentiles.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="theme-color" content="#ffffff">
@@ -237,8 +237,6 @@ tfoot.print-spacer { display: none; }
             Reload the page to start from scratch.</p>
         <p>Per request, the log shows:</p>
         <ul>
-            <li><b>connect</b>: time until the connection is ready to send (0 when an existing connection is reused).</li>
-            <li><b>request</b>: time until the request was handed to the network.</li>
             <li><b>response</b>: time to the first byte of the response.</li>
             <li><b>rtt</b>: time to the last byte of the response.</li>
         </ul>
@@ -247,9 +245,8 @@ tfoot.print-spacer { display: none; }
             The 1σ, 2σ and 3σ columns are the 68.27th, 95.45th and 99.73th percentiles.</p>
         <p><b>Browser limits.</b> A web page cannot choose IPv4 or IPv6, and cannot see which server address it connected to. So the
             family is checked from the address the server reports back, and the server address shown is what DNS returns for the host
-            (looked up over encrypted DNS-over-HTTPS straight from 1.1.1.1 and 8.8.8.8, so your provider's DNS neither answers nor sees these lookups), not necessarily the one your browser used. The connect and request phases, header bytes and bytes sent are
-            visible to a page only when the server sends <code>Timing-Allow-Origin</code>. AWS checkip does not, so those columns show
-            <span class="na">n/a</span>. Then <b>response</b> is measured as the moment the response headers arrive, and <b>read</b>
+            (looked up over encrypted DNS-over-HTTPS straight from 1.1.1.1 and 8.8.8.8, so your provider's DNS neither answers nor sees these lookups), not necessarily the one your browser used. Connection and header timing, header bytes and bytes sent are
+            visible to a page only when the server sends <code>Timing-Allow-Origin</code>. AWS checkip does not, so <b>response</b> is measured as the moment the response headers arrive, and <b>read</b>
             counts body bytes only. Behind an IPv6-to-IPv4 NAT64 gateway the IPv6 lane cannot tell the difference.</p>
         <p><b>Print</b> (printer button) turns the page into a report of everything measured so far, with the date and time in UTC, ready to send as a document.
             In the print dialog, choose "Save as PDF" as the printer. A long run means a long log, so pause first or print just the first pages if you only need the summary.</p>
@@ -340,9 +337,9 @@ tfoot.print-spacer { display: none; }
         <h2><span>Log (newest first)</span><span id="logCount">0&nbsp;requests</span></h2>
         <div class="scroll-x">
             <table id="log">
-                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>connect</th><th>request</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th><th>location</th><th>accuracy</th></tr></thead>
+                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th><th>location</th><th>accuracy</th></tr></thead>
                 <tbody></tbody>
-                <tfoot class="print-spacer"><tr><td colspan="16"></td></tr></tfoot>
+                <tfoot class="print-spacer"><tr><td colspan="14"></td></tr></tfoot>
             </table>
         </div>
     </section>
@@ -357,7 +354,7 @@ tfoot.print-spacer { display: none; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.9.9';
+const APP_VERSION = '1.10.0';
 {
     // Blink (Chrome, Edge, Opera on desktop and Android) and Gecko (Firefox outside iOS) repeat fixed elements per printed page.
     const ua = navigator.userAgent;
@@ -370,7 +367,7 @@ const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
 const TIMEOUT_MS = CONNECT_TIMEOUT_MS + RESPONSE_TIMEOUT_MS;
 const DNS_REFRESH_MS = 60000;
-const PHASES = ['connect', 'request', 'response', 'rtt'];
+const PHASES = ['response', 'rtt'];
 const SIGMA_P = [68.27, 95.45, 99.73];
 
 const LANES = {
@@ -383,10 +380,9 @@ for (const [key, lane] of Object.entries(LANES)) {
         card: document.getElementById('card-' + key),
         seq: 0,
         inflight: 0,
-        samples: { connect: [], request: [], response: [], rtt: [] },
+        samples: { response: [], rtt: [] },
         ok: 0, timeouts: 0, errors: 0, done: 0,
         sentBytes: 0, readBytes: 0,
-        taoSeen: false,
         lastIp: null, ipChanges: 0,
         jitter: null, prevRtt: null,
         dnsAddrs: null
@@ -532,7 +528,7 @@ async function probe(lane) {
     const t0 = performance.now();
     const ctl = new AbortController();
     const killer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
-    const rec = { status: null, ip: null, response: null, rtt: null, connect: null, request: null, read: 0, sent: 0, outcome: 'ok', err: null };
+    const rec = { status: null, ip: null, response: null, rtt: null, read: 0, sent: 0, outcome: 'ok', err: null };
 
     try {
         const resp = await fetch(url, { cache: 'no-store', mode: 'cors', credentials: 'omit', signal: ctl.signal, referrerPolicy: 'no-referrer' });
@@ -564,9 +560,6 @@ async function probe(lane) {
     if (entry) {
         const s = entry.startTime;
         if (entry.connectEnd > 0 && entry.requestStart > 0) {
-            lane.taoSeen = true;
-            rec.connect = Math.max(0, entry.connectEnd - s);
-            rec.request = Math.max(0, entry.requestStart - s);
             if (entry.responseStart > 0) rec.response = entry.responseStart - s;
             if (entry.responseEnd > 0 && rec.outcome !== 'timeout') rec.rtt = entry.responseEnd - s;
         }
@@ -576,10 +569,6 @@ async function probe(lane) {
 
     // Timed-out or failed requests count at the timeout latency for every phase they did not finish.
     if (rec.outcome !== 'ok') {
-        if (lane.taoSeen) {
-            if (rec.connect == null) rec.connect = TIMEOUT_MS;
-            if (rec.request == null) rec.request = TIMEOUT_MS;
-        }
         if (rec.response == null) rec.response = TIMEOUT_MS;
         if (rec.rtt == null || rec.outcome === 'timeout') rec.rtt = TIMEOUT_MS;
     }
@@ -635,30 +624,27 @@ function cell(text, cls) {
 function addRow(lane, seq, when) {
     const tr = document.createElement('tr');
     tr.append(cell(clock(when)), cell(lane.label, 'lane-' + lane.key), cell(String(seq)));
-    for (let i = 0; i < 13; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
+    for (let i = 0; i < 11; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
     logBody.prepend(tr);
     $('logCount').textContent = `${totalRequests + 1}\u00a0requests`;
     return tr;
 }
 function fillRow(tr, lane, rec) {
     const td = tr.children;
-    const ms = (v, hidden) => hidden ? ['n/a', 'na'] : [fmt(v), ''];
-    const hidden = !lane.taoSeen;
+    const ms = (v) => [fmt(v), ''];
     const set = (i, [t, c]) => { td[i].textContent = t; td[i].className = c; };
     set(3, [rec.ip || (rec.err || ''), rec.outcome === 'ok' ? '' : 'pend']);
     if (rec.outcome === 'timeout') set(4, ['TIMEOUT', 's-to']);
     else if (rec.status == null) set(4, ['ERR', 's-err']);
     else set(4, [String(rec.status), rec.outcome === 'ok' ? 's-ok' : 's-err']);
-    set(5, ms(rec.connect, hidden));
-    set(6, ms(rec.request, hidden));
-    set(7, ms(rec.response));
-    set(8, ms(rec.rtt));
-    set(9, ['≈' + rec.sent, '']);
-    set(10, [String(rec.read), '']);
-    set(11, ['≈' + fmtBytes(lane.sentBytes), '']);
-    set(12, [fmtBytes(lane.readBytes), '']);
-    set(13, [String(lane.inflight), '']);
-    fillLocation(td[14], td[15]);
+    set(5, ms(rec.response));
+    set(6, ms(rec.rtt));
+    set(7, ['≈' + rec.sent, '']);
+    set(8, [String(rec.read), '']);
+    set(9, ['≈' + fmtBytes(lane.sentBytes), '']);
+    set(10, [fmtBytes(lane.readBytes), '']);
+    set(11, [String(lane.inflight), '']);
+    fillLocation(td[12], td[13]);
 }
 
 // ---------- aggregates ----------
@@ -670,15 +656,9 @@ function renderAgg() {
         tb.textContent = '';
         for (const ph of PHASES) {
             const tr = document.createElement('tr');
-            if (!lane.taoSeen && (ph === 'connect' || ph === 'request')) {
-                tr.append(cell(ph), cell('0'));
-                for (let i = 0; i < 7; i++) tr.append(cell('n/a', 'na'));
-                tr.className = 'na';
-            } else {
-                const s = stats(lane.samples[ph]);
-                tr.append(cell(ph), cell(String(s.n)), cell(fmt(s.avg)), cell(fmt(s.std)),
-                    cell(fmt(s.p && s.p[0])), cell(fmt(s.p && s.p[1])), cell(fmt(s.p && s.p[2])), cell(fmt(s.min)), cell(fmt(s.max)));
-            }
+            const s = stats(lane.samples[ph]);
+            tr.append(cell(ph), cell(String(s.n)), cell(fmt(s.avg)), cell(fmt(s.std)),
+                cell(fmt(s.p && s.p[0])), cell(fmt(s.p && s.p[1])), cell(fmt(s.p && s.p[2])), cell(fmt(s.min)), cell(fmt(s.max)));
             tb.append(tr);
         }
         const loss = lane.done ? ((lane.timeouts + lane.errors) / lane.done * 100) : 0;
