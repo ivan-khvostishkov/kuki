@@ -340,7 +340,7 @@ tfoot.print-spacer { display: none; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.2';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -990,7 +990,7 @@ const CERTS_RECORDED = '2026-12-11';
             a.textContent = host;
             line.append(a);
         });
-        line.append(c.certs.length > 1 ? ': any one of' : ':');
+        line.append(` (recorded ${CERTS_RECORDED})` + (c.certs.length > 1 ? ': any one of' : ':'));
         for (const cert of c.certs) {
             const fp = document.createElement('div');
             fp.className = 'certfp';
@@ -999,10 +999,6 @@ const CERTS_RECORDED = '2026-12-11';
         }
         el.append(line);
     }
-    const when = document.createElement('div');
-    when.className = 'note';
-    when.textContent = `Recorded ${CERTS_RECORDED}.`;
-    el.append(when);
 })();
 
 renderEnv();
