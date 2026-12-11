@@ -63,13 +63,14 @@ button.icon { width: 32px; height: 32px; padding: 0; display: inline-flex; align
 .ico { width: 18px; height: 18px; fill: currentColor; }
 button.ghost .ico { fill: none; }
 #pauseBtn .ico-play, #pauseBtn.paused .ico-pause { display: none; }
-#heartBtn.on { color: #e11d48; border-color: #e11d48; }
 #pinBtn.on { color: var(--accent); border-color: var(--accent); }
 #pinBtn.on circle { fill: #fff; }
 #pinBtn.on .ico { fill: var(--accent); }
-#heartBtn.on .ico { fill: #e11d48; }
-#heartBtn.beat .ico { transform: scale(1.25); }
-#heartBtn .ico { transition: transform 0.12s ease-out; }
+/* Heart: its outline blinks with every poll while running; pressed (sound on) it sits on red. */
+#heartBtn .ico { transition: stroke 0.2s ease-out; }
+#heartBtn.beat .ico { stroke: #e11d48; transition: none; }
+#heartBtn.on, #heartBtn.on:hover { background: #e11d48; border-color: #e11d48; color: #fff; }
+#heartBtn.on.beat .ico { stroke: rgba(255, 255, 255, 0.25); }
 #log td.loc { text-align: right; white-space: nowrap; }
 #log td.loc a { color: var(--accent); text-decoration: none; }
 #pauseBtn.paused .ico-play { display: inline; }
@@ -264,7 +265,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
             Open it in any browser and print it; to get a PDF, choose "Save as PDF" as the printer. In the app added to an iPhone home screen, which cannot download or print, the button opens the share sheet instead.
             A long run means a long log, so pause first or print just the first pages if you only need the summary.</p>
         <p>Browsers slow timers in background tabs, so keep this tab visible for 1-second spacing; the send-interval figures show when that went wrong.</p>
-        <p><b>Heartbeat</b> (heart button, off by default). Plays a soft "lub-dub" with every second's requests and two short high beeps when one fails or times out, or when the page stops measuring,
+        <p><b>Heartbeat</b> (heart button, off by default). The heart's outline blinks with every poll, sound or not, so you can see the page is measuring. Pressed, it turns red and plays a soft "lub-dub" with every second's requests and two short high beeps when one fails or times out, or when the page stops measuring,
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
             with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
@@ -380,7 +381,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.12.1';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -912,6 +913,8 @@ const heartbeat = (() => {
 
     return {
         beat() {
+            btn.classList.add('beat');
+            setTimeout(() => btn.classList.remove('beat'), 200);
             if (!ctx) return;
             wake();
             const t = ctx.currentTime + 0.02;
@@ -919,8 +922,6 @@ const heartbeat = (() => {
             tone(t + 0.17, 'triangle', 140, 65, 0.18, 0.6);  // dub
             cancelWatchdog();
             watchdog = beeps(t + WATCHDOG_S);
-            btn.classList.add('beat');
-            setTimeout(() => btn.classList.remove('beat'), 150);
         },
         miss() {
             if (!ctx) return;
