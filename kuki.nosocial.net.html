@@ -391,7 +391,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.16.1';
+const APP_VERSION = '1.16.2';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -775,7 +775,10 @@ const logStore = (() => {
     const saved = ls.getItem(KEY);
     if (saved != null) { data = saved; restore(); start(); }
     box.addEventListener('change', () => {
-        if (box.checked) { data = ''; rows = 0; full = false; start(); }
+        if (box.checked) {
+            if (confirm('Save the log in this browser\'s local storage, so it survives restarts?')) { data = ''; rows = 0; full = false; start(); }
+            else box.checked = false;
+        }
         else if (confirm('Remove stored data?')) {
             ls.removeItem(KEY);
             data = ''; rows = 0; full = false;
