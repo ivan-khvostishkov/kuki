@@ -229,6 +229,7 @@ footer a:hover { color: var(--accent); }
             <div class="k">Session storage</div><div class="v" id="envSession">—</div>
             <div class="k">Other site data (IndexedDB, Cache API)</div><div class="v" id="envQuota">—</div>
             <div class="k">Service workers</div><div class="v" id="envSw">—</div>
+            <div class="k" id="envHowK">Check it yourself</div><div class="v prose" id="envHow">—</div>
             <div class="k">Cookies sent to checkip</div><div class="v zero">none (requests use credentials: omit)</div>
             <div class="k">TLS certificate fingerprints</div>
             <div class="v prose">Not available to web apps. Check by hand: open each checkip link above, click the padlock in the address bar,
@@ -277,7 +278,7 @@ footer a:hover { color: var(--accent); }
 (() => {
 'use strict';
 
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.3.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -720,6 +721,54 @@ async function renderEnv() {
     b.className = 'badge ' + (stored ? 'warn' : 'ok');
     b.textContent = stored ? 'site data present' : 'clean: nothing stored';
 }
+// Which browser and OS this is, from the User-Agent (and client hints where the browser sends them).
+function detectBrowser() {
+    const ua = navigator.userAgent;
+    const uad = navigator.userAgentData;
+    const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1); // iPadOS poses as a Mac
+    let os = 'Unknown OS';
+    if (ios) os = /iPad/.test(ua) || /Macintosh/.test(ua) ? 'iPadOS' : 'iOS';
+    else if (/Android/.test(ua)) os = 'Android';
+    else if (/Windows/.test(ua)) os = 'Windows';
+    else if (/CrOS/.test(ua)) os = 'ChromeOS';
+    else if (/Mac OS X|Macintosh/.test(ua)) os = 'macOS';
+    else if (/Linux/.test(ua)) os = 'Linux';
+    const brands = uad && uad.brands ? uad.brands.map((b) => b.brand).join(' ') : '';
+    let name = 'Unknown browser';
+    if (/EdgiOS|EdgA|Edg\//.test(ua) || /Microsoft Edge/.test(brands)) name = 'Edge';
+    else if (/OPR\/|OPiOS|Opera/.test(ua)) name = 'Opera';
+    else if (/SamsungBrowser/.test(ua)) name = 'Samsung Internet';
+    else if (/Firefox\/|FxiOS/.test(ua)) name = 'Firefox';
+    else if (/CriOS|Chrome\/|Chromium\//.test(ua)) name = 'Chrome';
+    else if (/Safari\//.test(ua)) name = 'Safari';
+    return { name, os, mobile: ios || os === 'Android' };
+}
+
+// Where to see (and clear) this site's cookies and storage, for this browser on this OS only.
+function storageHowTo({ name, os, mobile }) {
+    if (location.protocol === 'file:') return 'Opened as a local file: there is no website to keep cookies for. Open https://kuki.nosocial.net/ and look again there.';
+    if (os === 'iOS' || os === 'iPadOS') {
+        if (name === 'Safari') return 'Settings app → Apps → Safari (before iOS 18: Settings → Safari) → Advanced → Website Data → search for "nosocial".';
+        if (name === 'Firefox') return 'Menu ☰ → Settings → Data Management → Website Data → search for "nosocial".';
+        return `${name} on ${os} has no per-site view of cookies and storage (and each iOS browser keeps its own, so Safari's list does not show it). The counts above are what this page itself can see.`;
+    }
+    if (name === 'Firefox') return mobile
+        ? 'Tap the padlock left of the address → Clear cookies and site data (it says whether there is any).'
+        : 'Click the padlock left of the address → Clear cookies and site data… (it lists what is stored). Or F12 → Storage.';
+    if (name === 'Safari') return 'Safari menu → Settings… → Privacy → Manage Website Data… → search for "nosocial".';
+    if (name === 'Edge') return mobile
+        ? 'Tap the padlock left of the address → Cookies and site data.'
+        : `Click the padlock left of the address → Cookies and site data. Or ${os === 'macOS' ? '⌥⌘I' : 'F12'} → Application → Storage.`;
+    if (name === 'Chrome' || name === 'Opera') return mobile
+        ? 'Tap the icon left of the address → Cookies and site data.'
+        : `Click the icon left of the address → Cookies and site data → Manage on-device site data. Or ${os === 'macOS' ? '⌥⌘I' : 'F12'} → Application → Storage.`;
+    if (name === 'Samsung Internet') return 'Menu ☰ → Settings → find "Manage website data" (under the privacy settings) → search for "nosocial".';
+    return 'Open the site information next to the address bar (padlock or similar icon) and look for cookies or site data.';
+}
+const envBrowser = detectBrowser();
+$('envHowK').textContent = `Check it yourself (${envBrowser.name} on ${envBrowser.os})`;
+$('envHow').textContent = storageHowTo(envBrowser);
+
 renderEnv();
 setInterval(renderEnv, 5000);
 
