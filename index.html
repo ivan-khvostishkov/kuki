@@ -125,6 +125,7 @@ a.donate { display: inline-block; margin-left: 6px; padding: 4px 12px; border-ra
 a.donate:hover { background: var(--accent-hover); }
 footer a:hover { color: var(--accent); }
 .print-only { display: none; }
+#printLink { color: var(--accent); font-family: var(--mono); font-size: 0.95rem; font-weight: 600; text-decoration: none; margin-left: auto; text-align: right; }
 #printMeta { font-size: 0.85rem; color: var(--text-2); font-family: var(--mono); }
 @media print {
     @page { size: A4 landscape; margin: 10mm; }
@@ -167,6 +168,8 @@ footer a:hover { color: var(--accent); }
         <button id="printBtn" type="button" class="ghost" title="Print the current results, or save them as a PDF">Print / PDF</button>
         <button id="helpBtn" type="button" class="ghost" aria-expanded="false">?</button>
     </div>
+    <!-- Printed reports only: top-right of page one, a clickable link back to the live tool. -->
+    <a id="printLink" class="print-only" href="https://kuki.nosocial.net/">https://kuki.nosocial.net/</a>
 </header>
 
 <main>
