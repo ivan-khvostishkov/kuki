@@ -249,10 +249,10 @@ footer a:hover { color: var(--accent); }
             <li><b>Android, any browser</b>: Settings → Network &amp; internet → Private DNS → <code>one.one.one.one</code>.</li>
         </ul>
         <p><b>TLS certificate fingerprints.</b> Browsers do not give web pages the server's certificate, so a page cannot detect a proxy that replaces it.
-            The Browser card shows the SHA-256 fingerprints recorded from GitHub's network when this copy was deployed. Compare them with what your browser sees:
+            The Browser card shows the SHA-256 fingerprints as they should be, recorded on a trusted network. Compare them with what your browser sees:
             open the link (kuki.nosocial.net, or a checkip link above), click the padlock left of the address, view the certificate and find its SHA-256 fingerprint.
-            Different digits mean something between you and the site replaced the certificate, or the certificate was renewed after this copy was deployed.
-            A proxy able to replace certificates could also rewrite this page, so for full certainty compare with a printed report or the deploy run on GitHub.</p>
+            Different digits mean something between you and the site replaced the certificate, or the certificate was renewed after they were recorded.
+            A proxy able to replace certificates could also rewrite this page, so for full certainty compare with the list in the project's README on GitHub.</p>
     </section>
 
     <section class="grid2 golden">
@@ -282,7 +282,7 @@ footer a:hover { color: var(--accent); }
             <div class="k">Other site data (IndexedDB, Cache API)</div><div class="v" id="envQuota">—</div>
             <div class="k">Service workers</div><div class="v" id="envSw">—</div>
             <div class="k">Cookies sent to checkip</div><div class="v zero">none (requests use credentials: omit)</div>
-            <div class="k">TLS certificate fingerprints (SHA-256), recorded at deploy</div><div class="v" id="envCerts">—</div>
+            <div class="k">TLS certificate fingerprints (SHA-256), as they should be</div><div class="v" id="envCerts">—</div>
         </div>
     </section>
 
@@ -327,9 +327,8 @@ footer a:hover { color: var(--accent); }
 (() => {
 'use strict';
 
-const APP_VERSION = '1.7.0';
-// Stamped by the deploy workflow (APP_VERSION + commit); the same value names the service worker's cache.
-const APP_BUILD = '__BUILD__';
+// Bumped with every change. sw.js carries the same version: it names the offline cache.
+const APP_VERSION = '1.8.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -876,7 +875,7 @@ function preparePrint() {
     const where = location.protocol === 'file:' ? 'local copy (file://)' : location.host;
     $('printMeta').textContent =
         // Only what the rest of the report does not show: uptime, request counts and times are in the cards and the log.
-        `Generated ${iso} · ${paused ? 'Paused' : 'Polling'} · Run from ${where} · v${APP_VERSION}${APP_BUILD.startsWith('__') ? '' : ` (${APP_BUILD.split('+')[1] || APP_BUILD})`}`;
+        `Generated ${iso} · ${paused ? 'Paused' : 'Polling'} · Run from ${where} · v${APP_VERSION}`;
     if (titleBeforePrint == null) titleBeforePrint = document.title;
     // The title becomes the default PDF file name.
     document.title = `kuki-report-${iso.replace(/[:.]/g, '-')}`;
@@ -956,45 +955,47 @@ async function renderEnv() {
     b.className = 'badge ' + (stored ? 'warn' : 'ok');
     b.textContent = stored ? 'site data present' : 'clean: nothing stored';
 }
-// TLS certificate SHA-256 fingerprints, recorded from GitHub's network by the deploy workflow
-// (.github/workflows/dist.yml replaces the __CERT_…__ placeholders). A copy that was not deployed shows them as not recorded.
+// TLS certificate SHA-256 fingerprints, recorded on a trusted network and checked against the standard
+// (Mozilla) root certificates. They change when a certificate is renewed; this list is then updated.
 const CERTS = [
-    { host: 'kuki.nosocial.net', sha256: '__CERT_SHA256_kuki.nosocial.net__', until: '__CERT_UNTIL_kuki.nosocial.net__' },
-    { host: 'checkip.global.api.aws', sha256: '__CERT_SHA256_checkip.global.api.aws__', until: '__CERT_UNTIL_checkip.global.api.aws__' },
-    { host: 'checkip.amazonaws.com', sha256: '__CERT_SHA256_checkip.amazonaws.com__', until: '__CERT_UNTIL_checkip.amazonaws.com__' }
+    { hosts: ['kuki.nosocial.net'], sha256: null, until: null },
+    { hosts: ['checkip.amazonaws.com', 'checkip.global.api.aws'], // one certificate covers both
+      sha256: '09:D0:10:E9:30:68:2B:3F:17:93:6A:BD:4F:EF:2B:E2:12:10:EA:B2:8A:A6:85:A2:E5:9C:68:D6:2A:2A:38:23', until: '2027-04-20' }
 ];
-const CERTS_RECORDED_AT = '__CERT_RECORDED_AT__';
+const CERTS_RECORDED = '2026-12-11';
 (function renderCerts() {
     const el = $('envCerts');
     el.textContent = '';
     for (const c of CERTS) {
         const line = document.createElement('div');
-        const a = document.createElement('a');
-        a.className = 'hostlink';
-        a.href = `https://${c.host}/`;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.textContent = c.host;
-        line.append(a, ': ');
+        c.hosts.forEach((host, i) => {
+            if (i) line.append(' and ');
+            const a = document.createElement('a');
+            a.className = 'hostlink';
+            a.href = `https://${host}/`;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.textContent = host;
+            line.append(a);
+        });
+        line.append(': ');
         const fp = document.createElement('span');
         fp.className = 'certfp';
-        if (c.sha256.startsWith('__')) { fp.textContent = 'not recorded in this copy (filled in when deployed)'; fp.classList.add('na'); }
-        else fp.textContent = c.sha256 + (c.until.startsWith('__') ? '' : ` (valid until ${c.until})`);
+        if (!c.sha256) { fp.textContent = 'not recorded yet'; fp.classList.add('na'); }
+        else fp.textContent = `${c.sha256} (valid until ${c.until})`;
         line.append(fp);
         el.append(line);
     }
-    if (!CERTS_RECORDED_AT.startsWith('__')) {
-        const when = document.createElement('div');
-        when.className = 'note';
-        when.textContent = `Recorded ${CERTS_RECORDED_AT} from GitHub's network. How to compare them: see the help.`;
-        el.append(when);
-    }
+    const when = document.createElement('div');
+    when.className = 'note';
+    when.textContent = `Recorded ${CERTS_RECORDED}. How to compare them: see the help.`;
+    el.append(when);
 })();
 
 renderEnv();
 setInterval(renderEnv, 5000);
 
-$('appVersion').textContent = 'v' + APP_VERSION + (APP_BUILD.startsWith('__') ? '' : ` (${APP_BUILD.split('+')[1] || APP_BUILD})`);
+$('appVersion').textContent = 'v' + APP_VERSION;
 
 // ---------- offline app: service worker ----------
 // Installs the app shell in the browser's cache, so next time it opens without internet and starts measuring.
@@ -1003,11 +1004,9 @@ $('appVersion').textContent = 'v' + APP_VERSION + (APP_BUILD.startsWith('__') ? 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadController) return; // first install: this page is already the current build
-        const n = $('updateNote');
-        n.hidden = false;
-    });
+    const offerReload = () => { $('updateNote').hidden = false; };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) offerReload(); }); // a new version took over
+    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'kuki-updated') offerReload(); }); // files changed
 }
 setRunState();
 tick();

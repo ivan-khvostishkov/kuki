@@ -2,6 +2,7 @@ name: dist
 
 # Assembles the deployable site into dist/ and uploads it as an artifact.
 #
+# It only packs files as they are in the repository; it generates nothing.
 # The page lives in the repository as kuki.nosocial.net.html (a name that says
 # what it is when opened from disk). In dist/ it becomes index.html, the file
 # Amplify serves for "/", and stays available under its own name too.
@@ -71,58 +72,6 @@ jobs:
           cp -r icons dist/
           cp deploy/customHttp.yml dist/
 
-      - name: Stamp the build
-        run: |
-          set -euo pipefail
-          # APP_VERSION + short commit: unique for every commit, so the service
-          # worker's cache name changes on every deploy without bumping
-          # anything by hand, and installed apps pick up the new build.
-          build="${{ steps.version.outputs.version }}+${GITHUB_SHA::7}"
-          sed -i "s|__BUILD__|$build|g" dist/sw.js dist/index.html dist/kuki.nosocial.net.html
-          if grep -l '__BUILD__' dist/sw.js dist/index.html dist/kuki.nosocial.net.html; then
-            echo "::error::__BUILD__ placeholder left unstamped"
-            exit 1
-          fi
-          echo "Build $build" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Record TLS certificate fingerprints
-        run: |
-          set -euo pipefail
-          # The page shows these so a user can compare them with what their own
-          # browser sees: a different fingerprint means something in between
-          # replaced the certificate (or it was renewed after this deploy).
-          # Recorded from GitHub's network, which is the trusted vantage point.
-          # A host that cannot be reached keeps its placeholder, and the page
-          # then says "not recorded".
-          recorded="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          {
-            echo
-            echo '### TLS certificate fingerprints (SHA-256)'
-            echo
-            echo "Recorded $recorded from the GitHub Actions runner."
-            echo
-            echo '| Host | SHA-256 | Valid until |'
-            echo '|---|---|---|'
-          } >> "$GITHUB_STEP_SUMMARY"
-          for h in kuki.nosocial.net checkip.global.api.aws checkip.amazonaws.com; do
-            pem="$(echo | timeout 15 openssl s_client -connect "$h:443" -servername "$h" 2>/dev/null | openssl x509 2>/dev/null || true)"
-            if [ -z "$pem" ]; then
-              echo "::warning::Could not read the certificate of $h; the page will show it as not recorded"
-              echo "| $h | not recorded | |" >> "$GITHUB_STEP_SUMMARY"
-              continue
-            fi
-            fp="$(printf '%s\n' "$pem" | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2)"
-            until="$(date -u -d "$(printf '%s\n' "$pem" | openssl x509 -noout -enddate | cut -d= -f2)" +%Y-%m-%d)"
-            echo "$h $fp (until $until)"
-            echo "| $h | \`$fp\` | $until |" >> "$GITHUB_STEP_SUMMARY"
-            for f in dist/index.html dist/kuki.nosocial.net.html; do
-              sed -i -e "s|__CERT_SHA256_${h}__|$fp|" -e "s|__CERT_UNTIL_${h}__|$until|" "$f"
-            done
-          done
-          for f in dist/index.html dist/kuki.nosocial.net.html; do
-            sed -i "s|__CERT_RECORDED_AT__|$recorded|" "$f"
-          done
-
       - name: Verify bundle
         run: |
           set -euo pipefail
@@ -132,6 +81,12 @@ jobs:
               exit 1
             fi
           done
+          # The page and the service worker carry the same version (bumped with every change).
+          sw_version="$(sed -n "s/^const APP_VERSION = '\(.*\)';\$/\1/p" sw.js)"
+          if [ "$sw_version" != "${{ steps.version.outputs.version }}" ]; then
+            echo "::error file=sw.js::APP_VERSION $sw_version in sw.js differs from ${{ steps.version.outputs.version }} in kuki.nosocial.net.html"
+            exit 1
+          fi
           ls -lh dist
           {
             echo
