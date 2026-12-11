@@ -1,4 +1,4 @@
-# Kuki-Schmuki-Tisipuki by NoSocial.Net
+# Kuki.Schmuki.Tisipuki:// @NoSocial.Net
 
 A single static page that shows your public IPv4 and IPv6 address and keeps measuring the path to AWS `checkip`.
 It will be served at https://kuki.nosocial.net. To run it on your own machine, open `index.html`
@@ -9,6 +9,8 @@ in a browser; it needs no server or build step.
 - Server address: the host's A or AAAA records, looked up over DNS-over-HTTPS (Cloudflare, then Google as fallback).
 - Polls both lanes every 1 s, concurrently. Each request is cut off after 2 s connect plus 2 s response. Timeouts and errors count as 4000 ms in the aggregates.
 - Log (newest first): connect, request, response and rtt latency; HTTP status; bytes sent and read per request and in total.
+- Browser card: the User-Agent string and client hints the browser sends, and how many cookies, local and session storage keys, other site data and service workers this site has. All of them must be 0: the page stores nothing. TLS certificate fingerprints are not visible to JavaScript, so the card gives an `openssl` command to check them from a terminal instead.
+- IP addresses link to their page on bgp.he.net.
 - Aggregates per lane: n, avg, stddev, and the 1σ/2σ/3σ percentiles (p68.27/p95.45/p99.73), min and max. Also shows the send interval and its jitter, and RTT jitter (RFC 3550).
 
 Browser limits: a page cannot pin the IP family, and cannot see the peer address it connected to. Without a
@@ -24,3 +26,26 @@ To deploy from Actions, open Actions → dist → Run workflow and tick "Deploy 
 
 - Secrets: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` (only for temporary credentials)
 - Variables: `AWS_REGION`, `AMPLIFY_APP_ID`, `AMPLIFY_BRANCH_NAME`
+
+## Why Kuki.Schmuki.Tisipuki://
+
+Kukis, schmukis and tisipukis: the cookies, and the cookie-like things around them, that stand between people and the sites they open.
+
+It is a disaster that the web still runs on HTTP: HyperText Transfer Protocol. Hyper. *Text.* A protocol made for linked documents is fine
+for documents, so Wikipedia on it is fine. YouTube or Instagram on it is not.
+
+Look at what is piled on top of it instead:
+
+- Vendors asking you to try a different browser, clear the cache and delete cookies before they will look at a problem.
+  And the worst one: "please record a HAR file reproducing the error".
+- Redirects, SSO round trips and cookies on every step of the way.
+- URLs that are never clean, with `utm_` parameters and tracking IDs, because everyone tries to follow you around the web and show you ads.
+- Still no simple way to center a div.
+- Dependency hell: hundreds of libraries and subrequests per page, jQuery on every site, and all of the JavaScript obfuscated anyway.
+- HTML, which is not a programming language, used as one. WebAssembly is getting closer, but it is not there yet.
+- Web apps wrapped into Electron instead of being written as normal native apps.
+
+The web should not have been built like this in the first place. This tool goes the other way: one small file with no dependencies,
+no cookies, no storage, no trackers and no build step. It runs straight from disk, just as well as from a server.
+
+These legacy dinosaur technologies must not stand in the way of the user experience anymore.
