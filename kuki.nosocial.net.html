@@ -152,6 +152,8 @@ tbody tr:hover { background: var(--surface-hover); }
 .persist { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; color: var(--text); }
 .persist input { margin: 0; width: 18px; height: 18px; accent-color: var(--accent); }
 #persistStatus { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); }
+.linkbtn { margin-left: auto; background: none; border: 0; padding: 0; font: inherit; font-size: 0.85rem; color: var(--accent); text-decoration: underline; cursor: pointer; box-shadow: none; }
+.linkbtn:hover { color: var(--accent-hover); background: none; box-shadow: none; }
 .persist-row.on { border-color: var(--accent); background: #eff6ff; }
 #log .na, .na { color: var(--faint); }
 #help { display: none; }
@@ -351,7 +353,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 
     <section class="card" id="logCard">
         <h2><span>Log (newest first)</span><span id="logCount">0&nbsp;requests</span></h2>
-        <div class="persist-row"><label class="persist" title="Keep the log in this browser's local storage, so it survives restarts"><input type="checkbox" id="persistBox">persist</label><span id="persistStatus"></span></div>
+        <div class="persist-row"><label class="persist" title="Keep the log in this browser's local storage, so it survives restarts"><input type="checkbox" id="persistBox">persist</label><span id="persistStatus"></span><button type="button" id="clearLog" class="linkbtn">clear log</button></div>
         <div class="scroll-x">
             <table id="log">
                 <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th><th>location</th><th>accuracy</th></tr></thead>
@@ -381,7 +383,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.12.1';
+const APP_VERSION = '1.13.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -419,7 +421,8 @@ let anchor = performance.now();
 let timer = null;
 let totalRequests = 0;
 let aggDirty = true;
-const startedAt = Date.now();
+let startedAt = Date.now();
+let epoch = 0; // bumped by "clear log": requests sent before it no longer count
 if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(5000);
 performance.addEventListener && performance.addEventListener('resourcetimingbufferfull', () => performance.clearResourceTimings());
 
@@ -539,6 +542,7 @@ function renderServer(lane) {
 // ---------- one measurement ----------
 async function probe(lane) {
     const seq = ++lane.seq;
+    const myEpoch = epoch;
     const url = `https://${lane.host}/?kst=${Date.now().toString(36)}-${seq}`;
     const sentWall = new Date();
     const row = addRow(lane, seq, sentWall);
@@ -594,6 +598,7 @@ async function probe(lane) {
     }
 
     lane.inflight--;
+    if (myEpoch !== epoch) return; // the log was cleared while this one was out
     lane.done++;
     if (rec.outcome === 'ok') lane.ok++;
     else if (rec.outcome === 'timeout') lane.timeouts++;
@@ -702,6 +707,12 @@ const logStore = (() => {
     function markStart() {
         write(JSON.stringify({ s: new Date().toISOString(), v: APP_VERSION }));
     }
+    // Clear log: drop what is stored and begin again from a new start line.
+    api.reset = () => {
+        if (!api.on) return;
+        data = ''; rows = 0; full = false;
+        markStart();
+    };
     api.status = () => full ? `${rows}\u00a0stored, storage full` : `${rows}\u00a0stored`;
     api.append = (tr) => {
         if (!api.on) return;
@@ -768,6 +779,30 @@ const logStore = (() => {
 })();
 renderLogCount();
 
+// ---------- clear log: the log and every metric start again from zero, as after a reload ----------
+$('clearLog').addEventListener('click', () => {
+    if (!confirm(logStore.on ? 'Clear the log, the stored log and all metrics?' : 'Clear the log and all metrics?')) return;
+    epoch++;
+    for (const lane of Object.values(LANES)) {
+        Object.assign(lane, {
+            seq: 0, samples: { response: [], rtt: [] },
+            ok: 0, timeouts: 0, errors: 0, done: 0, sentBytes: 0, readBytes: 0,
+            ipChanges: 0, jitter: null, prevRtt: null
+        });
+        lane.card.querySelector('[data-role=note]').textContent = '';
+    }
+    intervals.length = 0;
+    lastSendAt = null;
+    totalRequests = totalShown = 0;
+    startedAt = Date.now();
+    logBody.textContent = '';
+    logStore.reset();
+    renderLogCount();
+    aggDirty = true;
+    renderAgg();
+    renderEnv();
+});
+
 // ---------- aggregates ----------
 function renderAgg() {
     if (!aggDirty) return;
@@ -798,6 +833,9 @@ function renderAgg() {
         $('ivSub').textContent = `min ${fmt(iv.min)} · max ${fmt(iv.max)} · n ${iv.n}`;
         $('ivStd').textContent = fmt(iv.std, 2) + '\u00a0ms';
         $('ivMax').textContent = `p95 ${fmt(iv.p[1])} · p99.7 ${fmt(iv.p[2])}`;
+    } else {
+        $('ivAvg').textContent = $('ivStd').textContent = '—';
+        $('ivSub').textContent = $('ivMax').textContent = '\u00a0';
     }
 }
 function meanAbsDiff(a) {
