@@ -283,7 +283,7 @@ footer a:hover { color: var(--accent); }
             <div class="k">Other site data (IndexedDB, Cache API)</div><div class="v" id="envQuota">—</div>
             <div class="k">Service workers</div><div class="v" id="envSw">—</div>
             <div class="k">Cookies sent to checkip</div><div class="v zero">none (requests use credentials: omit)</div>
-            <div class="k">TLS certificate fingerprint (SHA-256), as it should be</div><div class="v" id="envCerts">—</div>
+            <div class="k">TLS certificate fingerprint (SHA-256)</div><div class="v" id="envCerts">—</div>
         </div>
     </section>
 
@@ -329,7 +329,7 @@ footer a:hover { color: var(--accent); }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.8.2';
+const APP_VERSION = '1.8.3';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -989,7 +989,7 @@ const CERTS_RECORDED = '2026-12-11';
     }
     const when = document.createElement('div');
     when.className = 'note';
-    when.textContent = `Recorded ${CERTS_RECORDED}. How to compare it: see the help.`;
+    when.textContent = `Recorded ${CERTS_RECORDED}.`;
     el.append(when);
 })();
 
