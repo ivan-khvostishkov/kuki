@@ -64,6 +64,9 @@ button.icon { width: 32px; height: 32px; padding: 0; display: inline-flex; align
 button.ghost .ico { fill: none; }
 #pauseBtn .ico-play, #pauseBtn.paused .ico-pause { display: none; }
 #heartBtn.on { color: #e11d48; border-color: #e11d48; }
+#pinBtn.on { color: var(--accent); border-color: var(--accent); }
+#pinBtn.on circle { fill: #fff; }
+#pinBtn.on .ico { fill: var(--accent); }
 #heartBtn.on .ico { fill: #e11d48; }
 #heartBtn.beat .ico { transform: scale(1.25); }
 #heartBtn .ico { transition: transform 0.12s ease-out; }
@@ -77,7 +80,7 @@ button.ghost .ico { fill: none; }
 .envgrid .v.zero { color: var(--ok); }
 .envgrid .v.nonzero { color: var(--warn); }
 @media (max-width: 600px) { .envgrid { grid-template-columns: 1fr; gap: 2px; } .envgrid .k { margin-top: 6px; } }
-.header-actions { display: flex; gap: 8px; align-items: center; }
+.header-actions { display: flex; gap: 8px; align-items: center; margin-left: auto; }
 button {
     background: var(--accent);
     color: #fff;
@@ -203,6 +206,7 @@ tfoot.print-spacer { display: none; }
     </div>
     <div class="header-actions">
         <span id="runState" class="badge idle">starting…</span>
+        <button id="pinBtn" type="button" class="icon ghost" title="Location: off" aria-label="Location" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21.5s-7-6.2-7-11.8a7 7 0 0 1 14 0c0 5.6-7 11.8-7 11.8Z"/><circle cx="12" cy="9.7" r="2.6"/></svg></button>
         <button id="heartBtn" type="button" class="icon ghost" title="Heartbeat: off" aria-label="Heartbeat" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.4 7.6 3.6 4 7.2 4c2 0 3.6 1.1 4.8 2.8C13.2 5.1 14.8 4 16.8 4c3.6 0 5.8 3.6 4.5 7.1-1.8 4.8-9.3 9.4-9.3 9.4Z"/></svg></button>
         <button id="pauseBtn" type="button" class="icon" title="Pause" aria-label="Pause"><svg class="ico ico-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="ico ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.5-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8Z"/></svg></button>
         <button id="printBtn" type="button" class="icon ghost" title="Print, or save as PDF" aria-label="Print, or save as PDF"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z" fill="var(--surface)"/><circle cx="17.5" cy="11" r="0.6" fill="currentColor"/></svg></button>
@@ -241,8 +245,10 @@ tfoot.print-spacer { display: none; }
         <p>Browsers slow timers in background tabs, so keep this tab visible for 1-second spacing; the send-interval figures show when that went wrong.</p>
         <p><b>Heartbeat</b> (heart button, off by default). Plays a soft "lub-dub" with every second's requests and two short high beeps when one fails or times out, or when the page stops measuring,
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
-            with the screen locked. It also asks for your location and logs it with every request, linked to Apple Maps. The location never leaves this page.
+            with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
+        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped.
+            The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Cookies and storage.</b> This page stores nothing: no cookies, no local storage, no service worker. Anything the Browser card counts was put there by you or a browser extension. To look yourself:</p>
         <ul>
             <li><b>Chrome, Edge, Opera</b> (desktop and Android): the icon left of the address → Cookies and site data. On desktop also F12 (⌥⌘I on a Mac) → Application → Storage.</li>
@@ -340,7 +346,7 @@ tfoot.print-spacer { display: none; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.9.2';
+const APP_VERSION = '1.9.3';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -691,12 +697,9 @@ function meanAbsDiff(a) {
 //    with every tick's requests, two high beeps when a request fails or times out.
 //  - Each tick also schedules the beeps 2.5 s ahead and cancels the previous ones. If the page is ever
 //    frozen, no tick cancels them, and the audio system plays them by itself: a stalled measurement is heard.
-// Turning it on also starts GPS: every request then logs where it was made, linked to Apple Maps.
-// The location never leaves this page.
 const heartbeat = (() => {
     const WATCHDOG_S = 2.5;
-    let ctx = null, master = null, el = null, url = null, keepAlive = null, watchdog = [], watchId = null;
-    let fix = null, geoState = 'off';
+    let ctx = null, master = null, el = null, url = null, keepAlive = null, watchdog = [];
     const btn = $('heartBtn');
 
     // One second of near silence (a faint low hum, so the output is never "idle"), as a WAV for the <audio> loop.
@@ -769,20 +772,9 @@ const heartbeat = (() => {
             } catch (e) { /* partial support */ }
         }
 
-        if ('geolocation' in navigator) {
-            geoState = 'waiting for GPS…';
-            watchId = navigator.geolocation.watchPosition(
-                (pos) => { fix = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, t: Date.now() }; geoState = 'on'; },
-                (err) => { geoState = err.code === 1 ? 'location denied' : 'no GPS fix'; },
-                { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
-        } else {
-            geoState = 'no GPS here';
-        }
         return true;
     }
     function stop() {
-        if (watchId != null) navigator.geolocation.clearWatch(watchId);
-        watchId = null; fix = null; geoState = 'off';
         if (ctx) { cancelWatchdog(); ctx.close().catch(() => {}); }
         ctx = null; master = null; keepAlive = null;
         if (el) { el.pause(); el.removeAttribute('src'); el.load(); el.remove(); el = null; }
@@ -817,16 +809,46 @@ const heartbeat = (() => {
             beeps(ctx.currentTime + 0.02);
         },
         idle() { if (ctx) cancelWatchdog(); }, // paused on purpose: no ticks, no alarm
-        location() { return { fix, geoState, on: !!el }; }
     };
 })();
 
-// Where the request was made: the latest GPS fix, linked to Apple Maps.
+// ---------- location (pin button, off by default) ----------
+// Turning it on asks the browser for the location; the request is made right in the tap, which is what
+// iPhones need to show the permission prompt. Every request then logs where it was made, linked to
+// Apple Maps. The location never leaves this page.
+const geo = (() => {
+    let watchId = null, fix = null, state = 'off';
+    const btn = $('pinBtn');
+    function set(on) {
+        if (on && !('geolocation' in navigator)) { state = 'no location here'; on = false; }
+        if (on) {
+            state = 'waiting for location…';
+            watchId = navigator.geolocation.watchPosition(
+                (pos) => { fix = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, t: Date.now() }; state = 'on'; },
+                (err) => {
+                    state = err.code === 1 ? 'location denied' : err.code === 3 ? 'no location fix yet' : 'location unavailable';
+                    if (err.code === 1) set(false); // denied: turn the pin back off
+                },
+                { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+        } else {
+            if (watchId != null) navigator.geolocation.clearWatch(watchId);
+            watchId = null; fix = null;
+            if (state === 'on' || state.startsWith('waiting')) state = 'off';
+        }
+        btn.classList.toggle('on', watchId != null);
+        btn.setAttribute('aria-pressed', String(watchId != null));
+        btn.title = watchId != null ? 'Location: on (click to stop)' : (state === 'location denied' ? 'Location: denied' : 'Location: off');
+    }
+    btn.addEventListener('click', () => set(watchId == null));
+    return { get: () => ({ fix, state, on: watchId != null }) };
+})();
+
+// Where the request was made: the latest location fix, linked to Apple Maps.
 function fillLocation(td) {
-    const { fix, geoState, on } = heartbeat.location();
+    const { fix, state: geoState, on } = geo.get();
     td.textContent = '';
     td.className = 'loc';
-    if (!on) { td.append('—'); td.classList.add('na'); return; }
+    if (!on) { td.append(geoState === 'off' ? '—' : geoState); td.classList.add('na'); return; }
     if (!fix) { td.append(geoState); td.classList.add('pend'); return; }
     const a = document.createElement('a');
     a.href = `https://maps.apple.com/?ll=${fix.lat},${fix.lon}&q=${encodeURIComponent(`${fix.lat.toFixed(6)},${fix.lon.toFixed(6)}`)}`;
@@ -858,7 +880,7 @@ function tick() {
 function setRunState() {
     const b = $('runState');
     b.className = 'badge ' + (paused ? 'warn' : 'ok');
-    b.textContent = paused ? 'paused' : 'polling every 1\u00a0s';
+    b.textContent = paused ? 'paused' : 'poll every 1\u00a0s';
     const pb = $('pauseBtn');
     pb.classList.toggle('paused', paused);
     pb.title = paused ? 'Resume' : 'Pause';
