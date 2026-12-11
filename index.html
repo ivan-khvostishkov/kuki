@@ -104,6 +104,8 @@ tbody tr:hover { background: var(--surface-hover); }
 code { font-family: var(--mono); font-size: 0.85em; background: var(--surface-hover); padding: 1px 5px; border-radius: 4px; }
 footer { text-align: center; padding: 18px; font-size: 0.8rem; color: var(--muted); }
 footer a { color: var(--muted); }
+a.donate { display: inline-block; margin-left: 6px; padding: 4px 12px; border-radius: 6px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
+a.donate:hover { background: var(--accent-hover); }
 footer a:hover { color: var(--accent); }
 @media (max-width: 600px) {
     h1 { font-size: 1.4rem; }
@@ -149,6 +151,7 @@ footer a:hover { color: var(--accent); }
             <span class="na">n/a</span>. Then <b>response</b> is measured as the moment the response headers arrive, and <b>read</b>
             counts body bytes only. Behind an IPv6-to-IPv4 NAT64 gateway the IPv6 lane cannot tell the difference.</p>
         <p>Browsers slow timers in background tabs, so keep this tab visible for 1-second spacing; the send-interval figures show when that went wrong.</p>
+        <p>Free and ad-free. If it helps you, <a class="donate" href="https://github.com/sponsors/ivan-khvostishkov" target="_blank" rel="noopener noreferrer">Donate</a></p>
     </section>
 
     <section class="grid2">
@@ -200,12 +203,13 @@ footer a:hover { color: var(--accent); }
     </section>
 </main>
 
-<footer>Kuki/Schmuki/Tisipuki by <a href="https://nosocial.net" target="_blank" rel="noopener">NoSocial.Net</a> · runs entirely in your browser, no data leaves it except the checkip and DNS lookups</footer>
+<footer>Kuki/Schmuki/Tisipuki <span id="appVersion"></span> by <a href="https://nosocial.net" target="_blank" rel="noopener">NoSocial.Net</a> · <a href="https://kuki.nosocial.net">kuki.nosocial.net</a> · runs entirely in your browser, no data leaves it except the checkip and DNS lookups · <a href="https://github.com/sponsors/ivan-khvostishkov" target="_blank" rel="noopener noreferrer">Donate</a></footer>
 
 <script>
 (() => {
 'use strict';
 
+const APP_VERSION = '1.0.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -555,6 +559,7 @@ for (const lane of Object.values(LANES)) {
     resolve(lane);
     setInterval(() => resolve(lane), DNS_REFRESH_MS);
 }
+$('appVersion').textContent = 'v' + APP_VERSION;
 setRunState();
 tick();
 })();

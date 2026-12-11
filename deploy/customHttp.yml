@@ -1,0 +1,16 @@
+# AWS Amplify Hosting custom response headers.
+# Copied to the root of the deployment bundle by .github/workflows/dist.yml;
+# Amplify picks it up from there. If a manual (drag-and-drop) deployment
+# ignores it, the same rules can be pasted into
+# Amplify console → Hosting → Custom headers.
+
+customHeaders:
+  # The whole app is index.html: a cached copy pins users to an old release.
+  - pattern: '/index.html'
+    headers:
+      - key: 'Cache-Control'
+        value: 'no-cache, no-store, must-revalidate'
+  - pattern: '/'
+    headers:
+      - key: 'Cache-Control'
+        value: 'no-cache, no-store, must-revalidate'

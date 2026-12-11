@@ -1,0 +1,6 @@
+# Puts a "Sponsor" button on the repository page, next to Watch and Fork.
+# Same destination as the Donate links on the page (footer and help panel).
+#
+# GitHub only renders the button once Sponsors is enabled on the account —
+# until then this file is inert, not an error.
+github: [ivan-khvostishkov]
