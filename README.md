@@ -11,6 +11,7 @@ in a browser; it needs no server or build step.
 - Log (newest first): connect, request, response and rtt latency; HTTP status; bytes sent and read per request and in total.
 - Browser card: the User-Agent string and client hints the browser sends, and how many cookies, local and session storage keys, other site data and service workers this site has. All of them must be 0: the page stores nothing. TLS certificate fingerprints are not visible to JavaScript, so the card gives an `openssl` command to check them from a terminal instead.
 - IP addresses link to their page on bgp.he.net.
+- Print / PDF: prints the results as a report (date and time in UTC, A4 landscape) to send as a document. Choose "Save as PDF" in the print dialog.
 - Aggregates per lane: n, avg, stddev, and the 1σ/2σ/3σ percentiles (p68.27/p95.45/p99.73), min and max. Also shows the send interval and its jitter, and RTT jitter (RFC 3550).
 
 Browser limits: a page cannot pin the IP family, and cannot see the peer address it connected to. Without a
