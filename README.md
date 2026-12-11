@@ -1,5 +1,7 @@
 # Kuki.Schmuki.Tisipuki:// @NoSocial.Net
 
+[![Donate](https://img.shields.io/badge/%E2%99%A5_Donate-GitHub_Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ivan-khvostishkov)
+
 A single static page that shows your public IPv4 and IPv6 address and keeps measuring the path to AWS `checkip`.
 It will be served at https://kuki.nosocial.net. To run it on your own machine, open `index.html`
 in a browser; it needs no server or build step.

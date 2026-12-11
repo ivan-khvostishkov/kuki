@@ -123,7 +123,7 @@ tbody tr:hover { background: var(--surface-hover); }
 code { font-family: var(--mono); font-size: 0.85em; background: var(--surface-hover); padding: 1px 5px; border-radius: 4px; }
 footer { text-align: center; padding: 18px; font-size: 0.8rem; color: var(--muted); }
 footer a { color: var(--muted); }
-a.donate { display: inline-block; margin-left: 6px; padding: 4px 12px; border-radius: 6px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
+a.donate { display: inline-block; margin-left: 6px; text-transform: none; letter-spacing: 0; font-size: 0.85rem; padding: 4px 12px; border-radius: 6px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
 a.donate:hover { background: var(--accent-hover); }
 footer a:hover { color: var(--accent); }
 .print-only { display: none; }
@@ -177,7 +177,7 @@ footer a:hover { color: var(--accent); }
 <main>
     <div id="printMeta" class="print-only"></div>
     <section id="help" class="card">
-        <h2>What is this</h2>
+        <h2><span>What is this</span><a class="donate" href="https://github.com/sponsors/ivan-khvostishkov" target="_blank" rel="noopener noreferrer">♥ Donate</a></h2>
         <p>Every second this page sends one request to <code>checkip.amazonaws.com</code> (IPv4-only host) and one to
             <code>checkip.global.api.aws</code> (dual-stack host, preferred over IPv6). Each answers with the address it saw you
             connect from. Requests run concurrently: a new one goes out on schedule even if the previous one has not come back yet.
