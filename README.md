@@ -14,7 +14,7 @@ in a browser; it needs no server or build step.
 - Polls both lanes every 1 s, concurrently. Each request is cut off after 2 s connect plus 2 s response. Timeouts and errors count as 4000 ms in the aggregates.
 - Log (newest first): response and rtt latency; HTTP status; bytes sent and read per request and in total.
 - Persist (checkbox on the log): keeps the log in local storage under one key, `kuki.log`, so it survives restarts; each run is headed by when it started. Unticking asks before removing the stored data. Next to it, "clear log" starts the log and every metric again from zero, the stored log included.
-- Browser card: the User-Agent string and client hints the browser sends, and how many cookies, local and session storage keys, other site data and service workers this site has. The page sets no cookies; its service worker keeps only the app's own files, and local storage holds only `kuki.log`, and only while persist is ticked. It also shows the TLS certificate SHA-256 fingerprint of kuki.nosocial.net, recorded on a trusted network and listed below, so you can compare it with what your own browser shows. The help (?) explains how, and how to check storage and turn on encrypted DNS in each major browser.
+- Browser card: the User-Agent string and client hints the browser sends, and how many cookies, local and session storage keys, other site data and service workers this site has. The page sets no cookies; its service worker keeps only the app's own files, and local storage holds only `kuki.log`, and only while persist is ticked. It also shows the TLS certificate serial number of kuki.nosocial.net, recorded on a trusted network and listed below, linked to its Certificate Transparency record on bgp.he.net, so you can compare it with what your own browser shows. The help (?) explains how, and how to check storage and turn on encrypted DNS in each major browser.
 - IP addresses link to their page on bgp.he.net.
 - Location (pin button, off by default): asks for the location and logs it with every request: rounded coordinates with an Apple Maps link, plus an accuracy column with the age of the fix and its error radius. The location never leaves the page.
 - Works offline, and can be installed as an app ("Add to Home Screen" or "Install app"). A service worker (`sw.js`) keeps the app's own files in the browser's cache, so it opens instantly even without internet. It starts measuring right away: the failures are logged, and the stats are already running when the connection comes back. Requests to checkip and the DNS resolvers never go through the cache.
@@ -26,13 +26,13 @@ Browser limits: a page cannot pin the IP family, and cannot see the peer address
 `Timing-Allow-Origin` header it also cannot see connection timing or header byte counts, and AWS checkip sends no such header,
 so bytes sent is an estimate of the HTTP/1.1-equivalent request size.
 
-## TLS certificate fingerprint
+## TLS certificate serial number
 
-The SHA-256 fingerprint your browser should see for kuki.nosocial.net, recorded on a trusted network on 2026-12-11. The same digits mean nothing between you and the internet is replacing certificates. It changes when the certificate is renewed.
+The certificate serial number your browser should see for kuki.nosocial.net, recorded on a trusted network on 2026-12-11. The same digits mean nothing between you and the internet is replacing certificates. It changes when the certificate is renewed; every certificate issued for the host is listed in its [Certificate Transparency record on bgp.he.net](https://bgp.he.net/dns/kuki.nosocial.net#_SearchTab).
 
-| Host | SHA-256 | Valid until |
+| Host | Serial number | Valid until |
 |---|---|---|
-| kuki.nosocial.net | `C3:B0:13:9E:01:D9:0F:53:36:24:72:CB:A0:53:C9:1F:C8:D8:C7:BC:F2:E6:D2:A6:93:31:A6:C3:BA:21:EB:D7` | 2027-06-27 |
+| kuki.nosocial.net | `41:F1:BE:D5:62:EC:AF:6B:CC:D9:B5:D4:0F:61:A3:C9` | 2027-06-27 |
 
 ## Why Kuki.Schmuki.Tisipuki://
 

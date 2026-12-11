@@ -77,9 +77,9 @@ button.ghost .ico { fill: none; }
 .envgrid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 0.85rem; align-items: baseline; }
 .envgrid .k { color: var(--muted); }
 .envgrid .v { font-family: var(--mono); overflow-wrap: anywhere; color: var(--text); }
-/* The fingerprint stays on one line and shrinks to fit its column (95 monospace characters, about 57em). */
+/* The serial number stays on one line and shrinks to fit its column (47 monospace characters, about 28.5em). */
 #envCerts { container-type: inline-size; min-width: 0; }
-.certfp { font-size: 0.5rem; font-size: min(0.72rem, calc(100cqw / 58)); white-space: nowrap; }
+.certfp { font-size: 0.6rem; font-size: min(0.85rem, calc(100cqw / 29)); white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 .certmeta { font-size: 0.8rem; color: var(--muted); }
 .envgrid .v.prose { font-family: inherit; color: var(--text-2); word-break: normal; overflow-wrap: break-word; }
@@ -289,12 +289,13 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
             <li><b>Safari, and every browser on iPhone or iPad</b>: they use the system DNS. Turn on encrypted DNS for the whole device, for example with Cloudflare's "1.1.1.1" app or an encrypted-DNS profile.</li>
             <li><b>Android, any browser</b>: Settings → Network &amp; internet → Private DNS → <code>one.one.one.one</code>.</li>
         </ul>
-        <p><b>TLS certificate fingerprint.</b> Browsers do not give web pages the server's certificate, so a page cannot detect a proxy that replaces it.
-            The Browser card shows this site's SHA-256 fingerprint as it should be, recorded on a trusted network. Compare it with what your browser sees:
-            open https://kuki.nosocial.net/, click the padlock left of the address, view the certificate and find its SHA-256 fingerprint.
+        <p><b>TLS certificate serial number.</b> Browsers do not give web pages the server's certificate, so a page cannot detect a proxy that replaces it.
+            The Browser card shows this site's certificate serial number, recorded on a trusted network. Compare it with what your browser sees:
+            open https://kuki.nosocial.net/, click the padlock left of the address, view the certificate and find its serial number.
             The same digits mean nothing between you and the internet is replacing certificates. Different digits mean something is,
-            or the certificate was renewed after it was recorded. A proxy able to replace certificates could also rewrite this page,
-            so for full certainty compare with the fingerprint in the project's README on GitHub.</p>
+            or the certificate was renewed after it was recorded. The host name links to its Certificate Transparency record on bgp.he.net:
+            every certificate publicly issued for the host, with its serial number, so a renewed one shows up there and a proxy's does not.
+            A proxy able to replace certificates could also rewrite this page, so for full certainty compare with the serial number in the project's README on GitHub.</p>
     </section>
 
     <section class="grid2 golden">
@@ -324,7 +325,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
             <div class="k">Other site data (IndexedDB, Cache API)</div><div class="v" id="envQuota">—</div>
             <div class="k">Service workers</div><div class="v" id="envSw">—</div>
             <div class="k">Cookies sent to checkip</div><div class="v zero">none (requests use credentials: omit)</div>
-            <div class="k">TLS certificate fingerprint (SHA-256)</div><div class="v" id="envCerts">—</div>
+            <div class="k">TLS certificate serial number</div><div class="v" id="envCerts">—</div>
         </div>
     </section>
 
@@ -383,7 +384,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.13.1';
+const APP_VERSION = '1.14.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1179,11 +1180,12 @@ async function renderEnv() {
     b.className = 'badge ' + (stored ? 'warn' : 'ok');
     b.textContent = stored ? 'site data present' : 'clean: nothing stored';
 }
-// TLS certificate SHA-256 fingerprint of this site, recorded on a trusted network. If the browser sees the same
-// one, nothing in between is replacing certificates. It changes when the certificate is renewed; this is then updated.
+// TLS certificate serial number of this site, recorded on a trusted network. If the browser sees the same one,
+// nothing in between is replacing certificates. It changes when the certificate is renewed; this is then updated.
+// The host links to its Certificate Transparency record on bgp.he.net, which lists every issued certificate's serial.
 const CERTS = [
     { hosts: ['kuki.nosocial.net'], certs: [
-        { sha256: 'C3:B0:13:9E:01:D9:0F:53:36:24:72:CB:A0:53:C9:1F:C8:D8:C7:BC:F2:E6:D2:A6:93:31:A6:C3:BA:21:EB:D7', until: '2027-06-27' } ] }
+        { serial: '41:F1:BE:D5:62:EC:AF:6B:CC:D9:B5:D4:0F:61:A3:C9', until: '2027-06-27' } ] }
 ];
 const CERTS_RECORDED = '2026-12-11';
 (function renderCerts() {
@@ -1195,7 +1197,7 @@ const CERTS_RECORDED = '2026-12-11';
             if (i) line.append(' and ');
             const a = document.createElement('a');
             a.className = 'hostlink';
-            a.href = `https://${host}/`;
+            a.href = `https://bgp.he.net/dns/${host}#_SearchTab`;
             a.target = '_blank';
             a.rel = 'noopener noreferrer';
             a.textContent = host;
@@ -1205,7 +1207,7 @@ const CERTS_RECORDED = '2026-12-11';
         for (const cert of c.certs) {
             const fp = document.createElement('div');
             fp.className = 'certfp';
-            fp.textContent = cert.sha256;
+            fp.textContent = cert.serial;
             const meta = document.createElement('div');
             meta.className = 'certmeta';
             const date = d => Object.assign(document.createElement('span'), { className: 'nowrap', textContent: d });
