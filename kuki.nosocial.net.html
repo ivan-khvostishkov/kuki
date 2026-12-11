@@ -53,7 +53,7 @@ h1 { font-size: 2rem; margin: 0; }
 .envgrid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 0.85rem; align-items: baseline; }
 .envgrid .k { color: var(--muted); }
 .envgrid .v { font-family: var(--mono); word-break: break-all; color: var(--text); }
-.envgrid .v.prose { font-family: inherit; color: var(--text-2); }
+.envgrid .v.prose { font-family: inherit; color: var(--text-2); word-break: normal; overflow-wrap: break-word; }
 .envgrid .v.zero { color: var(--ok); }
 .envgrid .v.nonzero { color: var(--warn); }
 @media (max-width: 600px) { .envgrid { grid-template-columns: 1fr; gap: 2px; } .envgrid .k { margin-top: 6px; } }
@@ -88,7 +88,8 @@ a.hostlink { color: var(--accent); text-transform: none; letter-spacing: 0; font
 a.hostlink:hover { text-decoration: underline; }
 a.iplink { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--border); }
 a.iplink:hover { color: var(--accent); border-bottom-color: var(--accent); }
-.serverip { font-family: var(--mono); font-size: 0.95rem; color: var(--text-2); margin-top: 8px; word-break: break-all; }
+.serverip { font-family: var(--mono); font-size: 0.78rem; line-height: 1.45; color: var(--text-2); margin-top: 6px; word-break: normal; overflow-wrap: anywhere; }
+.serverip a.iplink { white-space: nowrap; }
 .note { font-size: 0.8rem; color: var(--muted); margin-top: 6px; line-height: 1.4; }
 .badge { display: inline-block; font-size: 0.72rem; padding: 2px 8px; border-radius: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; }
 .badge.ok { background: rgba(21, 128, 61, 0.1); color: var(--ok); }
@@ -137,7 +138,10 @@ footer a:hover { color: var(--accent); }
     .header-actions, #help, footer { display: none !important; }
     header { padding: 0 0 8px; border-bottom: 2px solid var(--text); }
     main { max-width: none; padding: 8px 0 0; gap: 10px; }
-    .card { box-shadow: none; padding: 8px 10px; break-inside: avoid; }
+    .card { box-shadow: none; padding: 6px 10px; break-inside: avoid; }
+    .card h2 { margin-bottom: 4px; }
+    .envgrid { gap: 1px 12px; font-size: 0.8rem; }
+    .note { margin-top: 2px; }
     #logCard { break-inside: auto; }
     .grid2 { grid-template-columns: 1fr 1fr; gap: 10px; }
     .myip { font-size: 1.5rem; }
@@ -236,7 +240,6 @@ footer a:hover { color: var(--accent); }
             <div class="v prose">Not available to web apps. Check by hand: open each checkip link above, click the padlock in the address bar,
                 view the certificate, and compare its SHA-256 fingerprint with the one you see on a network you trust.</div>
         </div>
-        <div class="note">This page stores nothing: no cookies, no local storage, no service worker. Anything counted above was put there by you or a browser extension.</div>
     </section>
 
     <section class="card">
@@ -279,7 +282,7 @@ footer a:hover { color: var(--accent); }
 (() => {
 'use strict';
 
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.4.1';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -658,7 +661,7 @@ function preparePrint() {
     const where = location.protocol === 'file:' ? 'local copy (file://)' : location.host;
     $('printMeta').textContent =
         // Only what the rest of the report does not show: uptime, request counts and times are in the cards and the log.
-        `Report generated ${iso} · v${APP_VERSION} · ${paused ? 'paused' : 'polling'} · run from ${where}`;
+        `Report generated ${iso} · ${paused ? 'paused' : 'polling'} · run from ${where} · v${APP_VERSION}`;
     if (titleBeforePrint == null) titleBeforePrint = document.title;
     // The title becomes the default PDF file name.
     document.title = `kuki-report-${iso.replace(/[:.]/g, '-')}`;
@@ -801,7 +804,7 @@ function secureDnsHowTo({ name, os, mobile }) {
 const envBrowser = detectBrowser();
 $('envDns').textContent = secureDnsHowTo(envBrowser);
 $('envHowK').textContent = `Check it yourself (${envBrowser.name} on ${envBrowser.os})`;
-$('envHow').textContent = storageHowTo(envBrowser);
+$('envHow').textContent = 'This page stores nothing: no cookies, no local storage, no service worker. Anything counted above was put there by you or a browser extension. ' + storageHowTo(envBrowser);
 
 renderEnv();
 setInterval(renderEnv, 5000);
