@@ -172,6 +172,8 @@ tfoot.print-spacer { display: none; }
     .header-actions, #help:not(.open), footer, #help a.donate { display: none !important; }
     /* An open "What is this" prints too, after the results, for readers of the report. */
     #help.open { order: 99; break-inside: auto; break-before: page; }
+    /* The log always starts on page 2: the summary cards fill page 1, the log follows on its own. */
+    #logCard { break-before: page; }
     #printFoot { text-align: right; font-family: var(--mono); font-size: 8px; color: var(--muted); background: #fff; padding-top: 6px; }
     /* Chromium and Firefox repeat a fixed element at the bottom of every printed page; Safari (and every iOS browser)
        places it once, relative to the screen, so there it stays a plain last line of the report. */
@@ -354,7 +356,7 @@ tfoot.print-spacer { display: none; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.9.7';
+const APP_VERSION = '1.9.8';
 {
     // Blink (Chrome, Edge, Opera on desktop and Android) and Gecko (Firefox outside iOS) repeat fixed elements per printed page.
     const ua = navigator.userAgent;
