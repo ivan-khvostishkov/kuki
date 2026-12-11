@@ -11,9 +11,9 @@ in a browser; it needs no server or build step.
 - Server address: the host's A or AAAA records, asked of both 1.1.1.1 (Cloudflare) and 8.8.8.8 (Google) over DNS-over-HTTPS. The lookups are encrypted and skip your provider's DNS. The resolvers are reached by IP address, so their own names are not looked up in plain text either; `cloudflare-dns.com` and `dns.google` are only a fallback.
 - Polls both lanes every 1 s, concurrently. Each request is cut off after 2 s connect plus 2 s response. Timeouts and errors count as 4000 ms in the aggregates.
 - Log (newest first): connect, request, response and rtt latency; HTTP status; bytes sent and read per request and in total.
-- Browser card: the User-Agent string and client hints the browser sends, and how many cookies, local and session storage keys, other site data and service workers this site has. All of them must be 0: the page stores nothing. TLS certificate fingerprints are not visible to JavaScript, so the card gives an `openssl` command to check them from a terminal instead.
+- Browser card: the User-Agent string and client hints the browser sends, and how many cookies, local and session storage keys, other site data and service workers this site has. All of them must be 0: the page stores nothing. It also shows the TLS certificate SHA-256 fingerprints of kuki.nosocial.net and both checkip hosts. The deploy workflow records them from GitHub's network, so you can compare them with what your own browser shows. The help (?) explains how, and how to check storage and turn on encrypted DNS in each major browser.
 - IP addresses link to their page on bgp.he.net.
-- Print / PDF: prints the results as a report (date and time in UTC, A4 landscape) to send as a document. Choose "Save as PDF" in the print dialog.
+- Print (printer button): prints the results as a report (date and time in UTC; landscape on desktop, portrait on a phone) to send as a document. Choose "Save as PDF" in the print dialog.
 - Aggregates per lane: n, avg, stddev, and the 1σ/2σ/3σ percentiles (p68.27/p95.45/p99.73), min and max. Also shows the send interval and its jitter, and RTT jitter (RFC 3550).
 
 Browser limits: a page cannot pin the IP family, and cannot see the peer address it connected to. Without a
