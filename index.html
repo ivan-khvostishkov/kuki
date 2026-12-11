@@ -193,7 +193,7 @@ footer a:hover { color: var(--accent); }
             The 1σ, 2σ and 3σ columns are the 68.27th, 95.45th and 99.73th percentiles.</p>
         <p><b>Browser limits.</b> A web page cannot choose IPv4 or IPv6, and cannot see which server address it connected to. So the
             family is checked from the address the server reports back, and the server address shown is what DNS returns for the host
-            (resolved over DNS-over-HTTPS), not necessarily the one your browser used. The connect and request phases, header bytes and bytes sent are
+            (looked up over encrypted DNS-over-HTTPS straight from 1.1.1.1 and 8.8.8.8, so your provider's DNS neither answers nor sees these lookups), not necessarily the one your browser used. The connect and request phases, header bytes and bytes sent are
             visible to a page only when the server sends <code>Timing-Allow-Origin</code>. AWS checkip does not, so those columns show
             <span class="na">n/a</span>. Then <b>response</b> is measured as the moment the response headers arrive, and <b>read</b>
             counts body bytes only. Behind an IPv6-to-IPv4 NAT64 gateway the IPv6 lane cannot tell the difference.</p>
@@ -230,6 +230,7 @@ footer a:hover { color: var(--accent); }
             <div class="k">Other site data (IndexedDB, Cache API)</div><div class="v" id="envQuota">—</div>
             <div class="k">Service workers</div><div class="v" id="envSw">—</div>
             <div class="k" id="envHowK">Check it yourself</div><div class="v prose" id="envHow">—</div>
+            <div class="k">Encrypted DNS for the polls</div><div class="v prose" id="envDns">—</div>
             <div class="k">Cookies sent to checkip</div><div class="v zero">none (requests use credentials: omit)</div>
             <div class="k">TLS certificate fingerprints</div>
             <div class="v prose">Not available to web apps. Check by hand: open each checkip link above, click the padlock in the address bar,
@@ -278,7 +279,7 @@ footer a:hover { color: var(--accent); }
 (() => {
 'use strict';
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -383,35 +384,51 @@ function setFam(lane, cls, text) {
 }
 
 // ---------- DNS over HTTPS: the address(es) the host resolves to ----------
-async function resolve(lane) {
-    const providers = [
-        `https://cloudflare-dns.com/dns-query?name=${lane.host}&type=${lane.dnsType}`,
-        `https://dns.google/resolve?name=${lane.host}&type=${lane.dnsType}`
-    ];
-    const typeNum = lane.dnsType === 'A' ? 1 : 28;
-    for (const url of providers) {
+// Asked of 1.1.1.1 (Cloudflare) and 8.8.8.8 (Google) directly, over HTTPS, so the lookup is encrypted and your
+// provider's DNS is not involved. The resolvers are addressed by IP (their certificates cover the IP), so not even
+// the resolver's own name has to be looked up in plain text. The hostname endpoints are only a fallback.
+const RESOLVERS = [
+    { key: 'cf', label: '1.1.1.1', urls: ['https://1.1.1.1/dns-query', 'https://cloudflare-dns.com/dns-query'] },
+    { key: 'google', label: '8.8.8.8', urls: ['https://8.8.8.8/resolve', 'https://dns.google/resolve'] }
+];
+async function lookup(resolver, host, type) {
+    const typeNum = type === 'A' ? 1 : 28;
+    for (const base of resolver.urls) {
         try {
             const ctl = new AbortController();
             const t = setTimeout(() => ctl.abort(), 5000);
-            const r = await fetch(url, { headers: { accept: 'application/dns-json' }, signal: ctl.signal, cache: 'no-store' });
+            const r = await fetch(`${base}?name=${host}&type=${type}`,
+                { headers: { accept: 'application/dns-json' }, signal: ctl.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
             clearTimeout(t);
             if (!r.ok) continue;
             const j = await r.json();
-            lane.dnsAddrs = (j.Answer || []).filter((a) => a.type === typeNum).map((a) => a.data);
-            renderServer(lane);
-            return;
-        } catch (e) { /* try next provider */ }
+            return { addrs: (j.Answer || []).filter((a) => a.type === typeNum).map((a) => a.data), via: new URL(base).host };
+        } catch (e) { /* try the next endpoint */ }
     }
-    lane.dnsAddrs = lane.dnsAddrs || null;
-    renderServer(lane, true);
+    return null;
 }
-function renderServer(lane, failed) {
+async function resolve(lane) {
+    const results = await Promise.all(RESOLVERS.map((r) => lookup(r, lane.host, lane.dnsType)));
+    lane.dns = lane.dns || {};
+    RESOLVERS.forEach((r, i) => { if (results[i] || !lane.dns[r.key]) lane.dns[r.key] = results[i]; });
+    renderServer(lane);
+}
+function renderServer(lane) {
     const el = lane.card.querySelector('[data-role=srv]');
-    if (failed && !lane.dnsAddrs) { el.textContent = `server: DNS lookup failed (${lane.dnsType})`; return; }
-    if (!lane.dnsAddrs.length) { el.textContent = `server: ${lane.host} has no ${lane.dnsType} record`; return; }
-    el.textContent = 'server: ';
-    lane.dnsAddrs.forEach((ip, i) => { if (i) el.append(', '); el.append(ipLink(ip)); });
-    el.append(`  (${lane.dnsType})`);
+    el.textContent = '';
+    RESOLVERS.forEach((r, i) => {
+        const line = document.createElement('div');
+        const res = lane.dns[r.key];
+        // Name the endpoint that answered: the IP when it worked, the hostname when only the fallback did.
+        line.append(`server via ${res ? res.via : r.label}: `);
+        if (!res) line.append(`lookup failed (${lane.dnsType})`);
+        else if (!res.addrs.length) line.append(`no ${lane.dnsType} record`);
+        else {
+            res.addrs.forEach((ip, j) => { if (j) line.append(', '); line.append(ipLink(ip)); });
+            line.append(`  (${lane.dnsType})`);
+        }
+        el.append(line);
+    });
 }
 
 // ---------- one measurement ----------
@@ -765,7 +782,24 @@ function storageHowTo({ name, os, mobile }) {
     if (name === 'Samsung Internet') return 'Menu ☰ → Settings → find "Manage website data" (under the privacy settings) → search for "nosocial".';
     return 'Open the site information next to the address bar (padlock or similar icon) and look for cookies or site data.';
 }
+// The checkip polls are resolved by the browser itself, which a page cannot change or even see.
+// Unless encrypted DNS is on, those lookups go to the provider in plain text.
+function secureDnsHowTo({ name, os, mobile }) {
+    const pre = 'This page cannot see or set how the browser resolves the checkip hosts. To hide those lookups from your provider, ';
+    if (os === 'iOS' || os === 'iPadOS' || name === 'Safari')
+        return pre + `turn on encrypted DNS for the whole ${os === 'macOS' ? 'Mac' : 'device'}: ${name === 'Safari' ? 'Safari has no setting of its own' : `${name} on ${os} uses the system DNS`}. For example, install Cloudflare's "1.1.1.1" app, or an encrypted-DNS profile.`;
+    if (name === 'Firefox') return pre + (mobile
+        ? 'Settings → DNS over HTTPS → Max Protection.'
+        : 'Settings → Privacy & Security → DNS over HTTPS → Max Protection, provider Cloudflare.');
+    if (name === 'Edge') return pre + 'Settings → Privacy, search, and services → Security → Use secure DNS → choose a service provider: Cloudflare (1.1.1.1).';
+    if (name === 'Chrome' || name === 'Opera') return pre + (mobile
+        ? 'Settings → Privacy and security → Use secure DNS → Cloudflare (1.1.1.1).'
+        : 'Settings → Privacy and security → Security → Use secure DNS → Cloudflare (1.1.1.1).');
+    if (os === 'Android') return pre + 'Android Settings → Network & internet → Private DNS → hostname one.one.one.one.';
+    return pre + 'turn on secure DNS (DNS over HTTPS) in the browser settings, or for the whole system.';
+}
 const envBrowser = detectBrowser();
+$('envDns').textContent = secureDnsHowTo(envBrowser);
 $('envHowK').textContent = `Check it yourself (${envBrowser.name} on ${envBrowser.os})`;
 $('envHow').textContent = storageHowTo(envBrowser);
 

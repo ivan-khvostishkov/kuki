@@ -8,7 +8,7 @@ in a browser; it needs no server or build step.
 
 - IPv4 lane: `https://checkip.amazonaws.com/` (the host has only IPv4 DNS records).
 - IPv6 lane: `https://checkip.global.api.aws/` (dual-stack). The badge shows whether the reply came over IPv6 or fell back to IPv4.
-- Server address: the host's A or AAAA records, looked up over DNS-over-HTTPS (Cloudflare, then Google as fallback).
+- Server address: the host's A or AAAA records, asked of both 1.1.1.1 (Cloudflare) and 8.8.8.8 (Google) over DNS-over-HTTPS. The lookups are encrypted and skip your provider's DNS. The resolvers are reached by IP address, so their own names are not looked up in plain text either; `cloudflare-dns.com` and `dns.google` are only a fallback.
 - Polls both lanes every 1 s, concurrently. Each request is cut off after 2 s connect plus 2 s response. Timeouts and errors count as 4000 ms in the aggregates.
 - Log (newest first): connect, request, response and rtt latency; HTTP status; bytes sent and read per request and in total.
 - Browser card: the User-Agent string and client hints the browser sends, and how many cookies, local and session storage keys, other site data and service workers this site has. All of them must be 0: the page stores nothing. TLS certificate fingerprints are not visible to JavaScript, so the card gives an `openssl` command to check them from a terminal instead.
