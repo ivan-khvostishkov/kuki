@@ -82,11 +82,10 @@ button.ghost .ico { fill: none; }
 .envgrid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 0.85rem; align-items: baseline; }
 .envgrid .k { color: var(--muted); }
 .envgrid .v { font-family: var(--mono); overflow-wrap: anywhere; color: var(--text); }
-/* The serial number stays on one line and shrinks to fit its column (47 monospace characters, about 28.5em). */
-#envCerts { container-type: inline-size; min-width: 0; }
-.certfp { font-size: 0.6rem; font-size: min(0.85rem, calc(100cqw / 29)); white-space: nowrap; }
-.nowrap { white-space: nowrap; }
-.certmeta { font-size: 0.8rem; color: var(--muted); }
+/* One line that shrinks to fit its column: --chars is its length, and a monospace character is about 0.6em wide. */
+#envUa, #envCerts { container-type: inline-size; min-width: 0; }
+.fit1 { display: block; white-space: nowrap; font-size: 0.6rem; font-size: min(1em, calc(100cqw / (var(--chars) * 0.61))); }
+.certmeta { color: var(--muted); }
 .envgrid .v.prose { font-family: inherit; color: var(--text-2); word-break: normal; overflow-wrap: break-word; }
 .envgrid .v.zero { color: var(--ok); }
 .envgrid .v.nonzero { color: var(--warn); }
@@ -391,7 +390,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.16.3';
+const APP_VERSION = '1.16.4';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1164,6 +1163,14 @@ function storageSummary(getStore) {
         return null; // blocked or unavailable (some browsers on file://)
     }
 }
+// A line of monospace text that shrinks to fit the width of its cell, from its length in characters.
+function fitLine(...parts) {
+    const el = document.createElement('span');
+    el.className = 'fit1';
+    el.append(...parts);
+    el.style.setProperty('--chars', el.textContent.length);
+    return el;
+}
 function setEnv(id, text, count) {
     const el = $(id);
     el.textContent = text;
@@ -1171,7 +1178,8 @@ function setEnv(id, text, count) {
 }
 async function renderEnv() {
     let stored = 0;
-    setEnv('envUa', navigator.userAgent);
+    setEnv('envUa', '');
+    $('envUa').append(fitLine(navigator.userAgent));
     const uad = navigator.userAgentData;
     if (uad) {
         const brands = (uad.brands || []).map((b) => `${b.brand} ${b.version}`).join(', ');
@@ -1227,14 +1235,9 @@ const CERTS_RECORDED = '2026-12-11';
         });
         line.append(c.certs.length > 1 ? ': any one of' : ':');
         for (const cert of c.certs) {
-            const fp = document.createElement('div');
-            fp.className = 'certfp';
-            fp.textContent = cert.serial;
-            const meta = document.createElement('div');
-            meta.className = 'certmeta';
-            const date = d => Object.assign(document.createElement('span'), { className: 'nowrap', textContent: d });
-            meta.append('(recorded ', date(CERTS_RECORDED), ', valid till ', date(cert.until), ')');
-            line.append(fp, meta);
+            const meta = Object.assign(document.createElement('span'), {
+                className: 'certmeta', textContent: ` (recorded ${CERTS_RECORDED}, valid till ${cert.until})` });
+            line.append(fitLine(cert.serial, meta));
         }
         el.append(line);
     }
