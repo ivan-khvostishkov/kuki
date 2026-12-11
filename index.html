@@ -229,7 +229,7 @@ footer a:hover { color: var(--accent); }
         <h2><span>Log (newest first)</span><span id="logCount">0 requests</span></h2>
         <div class="scroll-x">
             <table id="log">
-                <thead><tr><th>sent at</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>connect</th><th>request</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th></tr></thead>
+                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>connect</th><th>request</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th></tr></thead>
                 <tbody></tbody>
             </table>
         </div>
@@ -242,7 +242,7 @@ footer a:hover { color: var(--accent); }
 (() => {
 'use strict';
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -289,7 +289,8 @@ performance.addEventListener && performance.addEventListener('resourcetimingbuff
 const fmt = (v, d = 1) => (v == null || !isFinite(v)) ? '—' : v.toFixed(d);
 const fmtBytes = (n) => n >= 1048576 ? (n / 1048576).toFixed(2) + ' MiB' : n >= 10240 ? (n / 1024).toFixed(1) + ' KiB' : String(n);
 const pad = (n, w = 2) => String(n).padStart(w, '0');
-const clock = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+// ISO 8601 in UTC, e.g. 2026-12-11T14:46:50.164Z
+const clock = (d) => d.toISOString();
 const ipFamily = (ip) => /^[0-9.]+$/.test(ip) ? 4 : (ip.includes(':') ? 6 : 0);
 
 function percentile(sorted, p) {
