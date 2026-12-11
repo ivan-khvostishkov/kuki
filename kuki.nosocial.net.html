@@ -70,6 +70,7 @@ button.ghost .ico { fill: none; }
 #heartBtn.on .ico { fill: #e11d48; }
 #heartBtn.beat .ico { transform: scale(1.25); }
 #heartBtn .ico { transition: transform 0.12s ease-out; }
+#log td.loc { text-align: right; white-space: nowrap; }
 #log td.loc a { color: var(--accent); text-decoration: none; }
 #pauseBtn.paused .ico-play { display: inline; }
 .envgrid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 0.85rem; align-items: baseline; }
@@ -339,9 +340,9 @@ tfoot.print-spacer { display: none; }
         <h2><span>Log (newest first)</span><span id="logCount">0&nbsp;requests</span></h2>
         <div class="scroll-x">
             <table id="log">
-                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>connect</th><th>request</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th><th>location</th></tr></thead>
+                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>connect</th><th>request</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th><th>location</th><th>accuracy</th></tr></thead>
                 <tbody></tbody>
-                <tfoot class="print-spacer"><tr><td colspan="15"></td></tr></tfoot>
+                <tfoot class="print-spacer"><tr><td colspan="16"></td></tr></tfoot>
             </table>
         </div>
     </section>
@@ -356,7 +357,7 @@ tfoot.print-spacer { display: none; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.9.8';
+const APP_VERSION = '1.9.9';
 {
     // Blink (Chrome, Edge, Opera on desktop and Android) and Gecko (Firefox outside iOS) repeat fixed elements per printed page.
     const ua = navigator.userAgent;
@@ -634,7 +635,7 @@ function cell(text, cls) {
 function addRow(lane, seq, when) {
     const tr = document.createElement('tr');
     tr.append(cell(clock(when)), cell(lane.label, 'lane-' + lane.key), cell(String(seq)));
-    for (let i = 0; i < 12; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
+    for (let i = 0; i < 13; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
     logBody.prepend(tr);
     $('logCount').textContent = `${totalRequests + 1}\u00a0requests`;
     return tr;
@@ -657,7 +658,7 @@ function fillRow(tr, lane, rec) {
     set(11, ['≈' + fmtBytes(lane.sentBytes), '']);
     set(12, [fmtBytes(lane.readBytes), '']);
     set(13, [String(lane.inflight), '']);
-    fillLocation(td[14]);
+    fillLocation(td[14], td[15]);
 }
 
 // ---------- aggregates ----------
@@ -861,18 +862,23 @@ const geo = (() => {
 })();
 
 // Where the request was made: the latest location fix, linked to Apple Maps.
-function fillLocation(td) {
+function fillLocation(td, accTd) {
     const { fix, state: geoState, on } = geo.get();
     td.textContent = '';
     td.className = 'loc';
+    accTd.textContent = '';
+    accTd.className = 'loc';
     if (!on) { td.append(geoState === 'off' ? '—' : geoState); td.classList.add('na'); return; }
     if (!fix) { td.append(geoState); td.classList.add('pend'); return; }
     const a = document.createElement('a');
-    a.href = `https://maps.apple.com/?ll=${fix.lat},${fix.lon}&q=${encodeURIComponent(`${fix.lat.toFixed(6)},${fix.lon.toFixed(6)}`)}`;
+    a.href = `https://maps.apple.com/?ll=${fix.lat},${fix.lon}&q=${encodeURIComponent(`${fix.lat},${fix.lon}`)}`;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
     const age = Math.round((Date.now() - fix.t) / 1000);
-    a.textContent = `${fix.lat.toFixed(5)}, ${fix.lon.toFixed(5)} ±${Math.round(fix.acc)} m` + (age > 10 ? ` (${age} s old)` : '');
+    // Shown rounded to 2 decimals (about 1 km); the map link keeps full precision.
+    a.textContent = `${fix.lat.toFixed(2)}, ${fix.lon.toFixed(2)}`;
+    // Accuracy: how old the fix is, then its error radius; the age leads so the radii line up on the right.
+    accTd.textContent = `(${age}\u00a0s) ±${Math.round(fix.acc)}\u00a0m`;
     td.append(a);
 }
 
