@@ -391,7 +391,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.16.2';
+const APP_VERSION = '1.16.3';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -992,7 +992,7 @@ const geo = (() => {
     function set(on) {
         if (on && !('geolocation' in navigator)) { state = 'no location here'; on = false; }
         if (on) {
-            state = 'waiting for location…';
+            state = 'waiting…';
             watchId = navigator.geolocation.watchPosition(
                 (pos) => { fix = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, t: Date.now() }; state = 'on'; },
                 (err) => {
