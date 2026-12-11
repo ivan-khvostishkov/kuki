@@ -168,12 +168,14 @@ tfoot.print-spacer { display: none; }
     .header-actions, #help:not(.open), footer, #help a.donate { display: none !important; }
     /* An open "What is this" prints too, after the results, for readers of the report. */
     #help.open { order: 99; break-inside: auto; break-before: page; }
-    /* Repeated on every printed page, so each page shows which version and which report it belongs to. */
-    #printFoot { position: fixed; bottom: 0; left: 0; right: 0; text-align: right; font-family: var(--mono); font-size: 8px; color: var(--muted); background: #fff; padding-top: 2px; }
-    body { padding-bottom: 14px; }
+    #printFoot { text-align: right; font-family: var(--mono); font-size: 8px; color: var(--muted); background: #fff; padding-top: 6px; }
+    /* Chromium and Firefox repeat a fixed element at the bottom of every printed page; Safari (and every iOS browser)
+       places it once, relative to the screen, so there it stays a plain last line of the report. */
+    html.foot-repeat #printFoot { position: fixed; bottom: 0; left: 0; right: 0; padding-top: 2px; }
+    html.foot-repeat body { padding-bottom: 14px; }
     /* A footer group repeats on every page the log spans: it keeps the rows clear of the page footer line. */
-    tfoot.print-spacer { display: table-footer-group; }
-    tfoot.print-spacer td { height: 16px; padding: 0; }
+    html.foot-repeat tfoot.print-spacer { display: table-footer-group; }
+    html.foot-repeat tfoot.print-spacer td { height: 16px; padding: 0; }
     header { padding: 0 0 8px; border-bottom: 2px solid var(--text); }
     main { max-width: none; padding: 8px 0 0; gap: 10px; }
     .card { box-shadow: none; padding: 6px 10px; break-inside: avoid; }
@@ -348,7 +350,14 @@ tfoot.print-spacer { display: none; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.9.4';
+const APP_VERSION = '1.9.5';
+{
+    // Blink (Chrome, Edge, Opera on desktop and Android) and Gecko (Firefox outside iOS) repeat fixed elements per printed page.
+    const ua = navigator.userAgent;
+    const blink = !!navigator.userAgentData || /\b(Chrome|Chromium)\/\d/.test(ua);
+    const gecko = /\bFirefox\/\d/.test(ua) && !/\bFxiOS\//.test(ua);
+    if (blink || gecko) document.documentElement.classList.add('foot-repeat');
+}
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
