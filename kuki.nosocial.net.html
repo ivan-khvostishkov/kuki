@@ -350,7 +350,7 @@ tfoot.print-spacer { display: none; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.9.5';
+const APP_VERSION = '1.9.6';
 {
     // Blink (Chrome, Edge, Opera on desktop and Android) and Gecko (Firefox outside iOS) repeat fixed elements per printed page.
     const ua = navigator.userAgent;
@@ -921,7 +921,7 @@ function preparePrint() {
     $('printMeta').textContent =
         // Only what the rest of the report does not show: uptime, request counts and times are in the cards and the log.
         `Generated ${iso} · ${paused ? 'Paused' : 'Polling'} · Run from ${where} · v${APP_VERSION}`;
-    $('printFoot').textContent = `Kuki.Schmuki.Tisipuki:// v${APP_VERSION} · Generated ${iso}`;
+    $('printFoot').textContent = `Kuki.Schmuki.Tisipuki:// v${APP_VERSION} · Generated ${iso.slice(0, 10)}`;
     if (titleBeforePrint == null) titleBeforePrint = document.title;
     // The title becomes the default PDF file name.
     document.title = `kuki-report-${iso.replace(/[:.]/g, '-')}`;
