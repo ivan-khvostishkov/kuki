@@ -30,8 +30,11 @@ The SHA-256 fingerprints your browser should see. Recorded on 2026-12-11 and che
 
 | Host | SHA-256 | Valid until |
 |---|---|---|
-| kuki.nosocial.net | not recorded yet | |
-| checkip.amazonaws.com, checkip.global.api.aws (one certificate) | `09:D0:10:E9:30:68:2B:3F:17:93:6A:BD:4F:EF:2B:E2:12:10:EA:B2:8A:A6:85:A2:E5:9C:68:D6:2A:2A:38:23` | 2027-04-20 |
+| kuki.nosocial.net | `C3:B0:13:9E:01:D9:0F:53:36:24:72:CB:A0:53:C9:1F:C8:D8:C7:BC:F2:E6:D2:A6:93:31:A6:C3:BA:21:EB:D7` | 2027-06-27 |
+| checkip.amazonaws.com, checkip.global.api.aws | `47:49:23:22:93:94:C8:04:75:EE:43:72:ED:10:37:FE:AF:04:5C:67:24:4C:8A:BD:B4:35:86:AB:5B:D4:58:A5` | 2027-04-20 |
+| checkip.amazonaws.com, checkip.global.api.aws | `09:D0:10:E9:30:68:2B:3F:17:93:6A:BD:4F:EF:2B:E2:12:10:EA:B2:8A:A6:85:A2:E5:9C:68:D6:2A:2A:38:23` | 2027-04-20 |
+
+Amazon serves checkip with more than one certificate, depending on which of its servers answers; each covers both hosts, and any one of them is correct.
 
 ## Why Kuki.Schmuki.Tisipuki://
 

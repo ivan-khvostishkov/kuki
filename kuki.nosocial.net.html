@@ -251,6 +251,7 @@ footer a:hover { color: var(--accent); }
         <p><b>TLS certificate fingerprints.</b> Browsers do not give web pages the server's certificate, so a page cannot detect a proxy that replaces it.
             The Browser card shows the SHA-256 fingerprints as they should be, recorded on a trusted network. Compare them with what your browser sees:
             open the link (kuki.nosocial.net, or a checkip link above), click the padlock left of the address, view the certificate and find its SHA-256 fingerprint.
+            Amazon serves checkip with more than one certificate, so any one of those listed is correct.
             Different digits mean something between you and the site replaced the certificate, or the certificate was renewed after they were recorded.
             A proxy able to replace certificates could also rewrite this page, so for full certainty compare with the list in the project's README on GitHub.</p>
     </section>
@@ -328,7 +329,7 @@ footer a:hover { color: var(--accent); }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.8.1';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -957,10 +958,14 @@ async function renderEnv() {
 }
 // TLS certificate SHA-256 fingerprints, recorded on a trusted network and checked against the standard
 // (Mozilla) root certificates. They change when a certificate is renewed; this list is then updated.
+// Amazon serves checkip with more than one certificate (one per server group); each covers both hosts,
+// and seeing any one of them is correct.
 const CERTS = [
-    { hosts: ['kuki.nosocial.net'], sha256: null, until: null },
-    { hosts: ['checkip.amazonaws.com', 'checkip.global.api.aws'], // one certificate covers both
-      sha256: '09:D0:10:E9:30:68:2B:3F:17:93:6A:BD:4F:EF:2B:E2:12:10:EA:B2:8A:A6:85:A2:E5:9C:68:D6:2A:2A:38:23', until: '2027-04-20' }
+    { hosts: ['kuki.nosocial.net'], certs: [
+        { sha256: 'C3:B0:13:9E:01:D9:0F:53:36:24:72:CB:A0:53:C9:1F:C8:D8:C7:BC:F2:E6:D2:A6:93:31:A6:C3:BA:21:EB:D7', until: '2027-06-27' } ] },
+    { hosts: ['checkip.amazonaws.com', 'checkip.global.api.aws'], certs: [
+        { sha256: '47:49:23:22:93:94:C8:04:75:EE:43:72:ED:10:37:FE:AF:04:5C:67:24:4C:8A:BD:B4:35:86:AB:5B:D4:58:A5', until: '2027-04-20' },
+        { sha256: '09:D0:10:E9:30:68:2B:3F:17:93:6A:BD:4F:EF:2B:E2:12:10:EA:B2:8A:A6:85:A2:E5:9C:68:D6:2A:2A:38:23', until: '2027-04-20' } ] }
 ];
 const CERTS_RECORDED = '2026-12-11';
 (function renderCerts() {
@@ -978,12 +983,13 @@ const CERTS_RECORDED = '2026-12-11';
             a.textContent = host;
             line.append(a);
         });
-        line.append(': ');
-        const fp = document.createElement('span');
-        fp.className = 'certfp';
-        if (!c.sha256) { fp.textContent = 'not recorded yet'; fp.classList.add('na'); }
-        else fp.textContent = `${c.sha256} (valid until ${c.until})`;
-        line.append(fp);
+        line.append(c.certs.length > 1 ? ': any one of' : ':');
+        for (const cert of c.certs) {
+            const fp = document.createElement('div');
+            fp.className = 'certfp';
+            fp.textContent = `${cert.sha256} (valid until ${cert.until})`;
+            line.append(fp);
+        }
         el.append(line);
     }
     const when = document.createElement('div');
