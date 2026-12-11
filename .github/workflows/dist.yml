@@ -1,6 +1,10 @@
 name: dist
 
 # Assembles the deployable site into dist/ and uploads it as an artifact.
+#
+# The page lives in the repository as kuki.nosocial.net.html (a name that says
+# what it is when opened from disk). In dist/ it becomes index.html, the file
+# Amplify serves for "/", and stays available under its own name too.
 # Download the artifact from the run's summary page: GitHub serves it as a
 # .zip with index.html at the top level, which is exactly what Amplify's
 # "Deploy without Git provider" upload expects — no unpacking or
@@ -45,13 +49,13 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Read APP_VERSION from index.html
+      - name: Read APP_VERSION from kuki.nosocial.net.html
         id: version
         run: |
           set -euo pipefail
-          version="$(sed -n "s/^const APP_VERSION = '\(.*\)';\$/\1/p" index.html)"
+          version="$(sed -n "s/^const APP_VERSION = '\(.*\)';\$/\1/p" kuki.nosocial.net.html)"
           if [ -z "$version" ]; then
-            echo "::error file=index.html::APP_VERSION not found. It is the single source of truth for the release version and must be declared at the start of a line as: const APP_VERSION = 'x.y.z';"
+            echo "::error file=kuki.nosocial.net.html::APP_VERSION not found. It is the single source of truth for the release version and must be declared at the start of a line as: const APP_VERSION = 'x.y.z';"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -61,13 +65,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp index.html dist/
+          cp kuki.nosocial.net.html dist/index.html
+          cp kuki.nosocial.net.html dist/kuki.nosocial.net.html
           cp deploy/customHttp.yml dist/
 
       - name: Verify bundle
         run: |
           set -euo pipefail
-          for f in index.html customHttp.yml; do
+          for f in index.html kuki.nosocial.net.html customHttp.yml; do
             if [ ! -s "dist/$f" ]; then
               echo "::error::dist/$f is missing or empty"
               exit 1
@@ -197,11 +202,11 @@ jobs:
       - name: Check the live version
         run: |
           set -euo pipefail
-          # index.html is served uncached (deploy/customHttp.yml), so it shows
+          # "/" (index.html) is served uncached (deploy/customHttp.yml), so it shows
           # the release Amplify is serving now. Check the official address
           # and the Amplify default domain.
           for url in "$PUBLIC_URL" "$AMPLIFY_URL"; do
-            live="$(curl --fail --silent --show-error "$url/index.html" | sed -n "s/^const APP_VERSION = '\(.*\)';\$/\1/p" || true)"
+            live="$(curl --fail --silent --show-error "$url/" | sed -n "s/^const APP_VERSION = '\(.*\)';\$/\1/p" || true)"
             if [ "$live" = "$VERSION" ]; then
               echo "$url serves v$live"
             else

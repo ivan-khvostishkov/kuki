@@ -3,7 +3,7 @@
 [![Donate](https://img.shields.io/badge/%E2%99%A5_Donate-GitHub_Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ivan-khvostishkov)
 
 A single static page that shows your public IPv4 and IPv6 address and keeps measuring the path to AWS `checkip`.
-It will be served at https://kuki.nosocial.net. To run it on your own machine, open `index.html`
+It will be served at https://kuki.nosocial.net. To run it on your own machine, open `kuki.nosocial.net.html`
 in a browser; it needs no server or build step.
 
 - IPv4 lane: `https://checkip.amazonaws.com/` (the host has only IPv4 DNS records).
@@ -22,9 +22,9 @@ Those columns show `n/a`; bytes sent is an estimate of the HTTP/1.1-equivalent r
 
 ## Release and deploy
 
-The version lives in one place: `const APP_VERSION = 'x.y.z';` in `index.html`. Bump it for every release; the footer shows it.
+The version lives in one place: `const APP_VERSION = 'x.y.z';` in `kuki.nosocial.net.html`. Bump it for every release; the footer shows it.
 
-`.github/workflows/dist.yml` builds `dist/` (`index.html` + `customHttp.yml`) on every push and uploads it as an artifact. GitHub serves that artifact as a zip that can go straight into Amplify's "Deploy without Git provider".
+`.github/workflows/dist.yml` builds `dist/`: `kuki.nosocial.net.html` copied to `index.html` (what Amplify serves for `/`) and kept under its own name, plus `customHttp.yml` on every push and uploads it as an artifact. GitHub serves that artifact as a zip that can go straight into Amplify's "Deploy without Git provider".
 To deploy from Actions, open Actions → dist → Run workflow and tick "Deploy to AWS Amplify". The deploy job needs these repository settings:
 
 - Secrets: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` (only for temporary credentials)
