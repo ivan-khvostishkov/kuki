@@ -147,9 +147,11 @@ tbody tr:hover { background: var(--surface-hover); }
 #log .s-err { color: var(--warn); }
 #log .pend { color: var(--muted); }
 #log tr.sep td { text-align: center; color: var(--muted); background: #f6f8fa; }
-.log-right { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.persist { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--text-2); }
-.persist input { margin: 0; accent-color: var(--accent); }
+.persist-row { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; background: #f6f8fa; }
+.persist { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; color: var(--text); }
+.persist input { margin: 0; width: 18px; height: 18px; accent-color: var(--accent); }
+#persistStatus { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); }
+.persist-row.on { border-color: var(--accent); background: #eff6ff; }
 #log .na, .na { color: var(--faint); }
 #help { display: none; }
 #help.open { display: block; }
@@ -174,7 +176,7 @@ tfoot.print-spacer { display: none; }
     html, body { background: #fff; }
     body { min-height: 0; display: block; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .print-only { display: block; }
-    .persist { display: none; }
+    .persist-row { display: none; }
     .header-actions, #help:not(.open), footer, #help a.donate { display: none !important; }
     /* An open "What is this" prints too, after the results, for readers of the report. */
     #help.open { order: 99; break-inside: auto; break-before: page; }
@@ -341,7 +343,8 @@ tfoot.print-spacer { display: none; }
     </section>
 
     <section class="card" id="logCard">
-        <h2><span>Log (newest first)</span><span class="log-right"><label class="persist" title="Keep the log in this browser's local storage, so it survives restarts"><input type="checkbox" id="persistBox">persist</label><span id="logCount">0&nbsp;requests</span></span></h2>
+        <h2><span>Log (newest first)</span><span id="logCount">0&nbsp;requests</span></h2>
+        <div class="persist-row"><label class="persist" title="Keep the log in this browser's local storage, so it survives restarts"><input type="checkbox" id="persistBox">persist</label><span id="persistStatus"></span></div>
         <div class="scroll-x">
             <table id="log">
                 <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th><th>location</th><th>accuracy</th></tr></thead>
@@ -361,7 +364,7 @@ tfoot.print-spacer { display: none; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.11.1';
 {
     // Blink (Chrome, Edge, Opera on desktop and Android) and Gecko (Firefox outside iOS) repeat fixed elements per printed page.
     const ua = navigator.userAgent;
@@ -639,7 +642,9 @@ function addRow(lane, seq, when) {
 }
 let totalShown = 0;
 function renderLogCount() {
-    $('logCount').textContent = `${totalShown}\u00a0requests` + (logStore.on ? ` · ${logStore.status()}` : '');
+    $('logCount').textContent = `${totalShown}\u00a0requests`;
+    $('persistStatus').textContent = logStore.on ? logStore.status() : '';
+    $('persistStatus').parentElement.classList.toggle('on', logStore.on);
 }
 function fillRow(tr, lane, rec) {
     const td = tr.children;
