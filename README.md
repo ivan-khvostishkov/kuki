@@ -6,7 +6,6 @@ in a browser; it needs no server or build step.
 
 - IPv4 lane: `https://checkip.amazonaws.com/` (the host has only IPv4 DNS records).
 - IPv6 lane: `https://checkip.global.api.aws/` (dual-stack). The badge shows whether the reply came over IPv6 or fell back to IPv4.
-- Self lane: `https://kuki-schmuki-tisipuki.nosocial.net/` (hard-coded), this page itself, downloaded in full every second, with its size reported. It is one small file with no dependencies, so it tells you whether a small page loads on a shaky connection where heavy sites fail. The deployment sends `Access-Control-Allow-Origin: *` and `Timing-Allow-Origin: *` (`deploy/customHttp.yml`), so this lane also gets connect and request timing and exact byte counts.
 - Server address: the host's A or AAAA records, looked up over DNS-over-HTTPS (Cloudflare, then Google as fallback).
 - Polls both lanes every 1 s, concurrently. Each request is cut off after 2 s connect plus 2 s response. Timeouts and errors count as 4000 ms in the aggregates.
 - Log (newest first): connect, request, response and rtt latency; HTTP status; bytes sent and read per request and in total.

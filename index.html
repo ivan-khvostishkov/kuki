@@ -91,8 +91,6 @@ tbody tr:hover { background: var(--surface-hover); }
 .metric .sub { font-family: var(--mono); font-size: 0.78rem; color: #aaa; }
 #log td.lane-v4 { color: #8fb6ff; }
 #log td.lane-v6 { color: #c49bff; }
-#log td.lane-self { color: #6ee0c8; }
-.sizes { display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: baseline; }
 #log .s-ok { color: var(--ok); }
 #log .s-to { color: var(--bad); }
 #log .s-err { color: var(--warn); }
@@ -136,10 +134,6 @@ footer a:hover { color: var(--accent); }
             <code>checkip.global.api.aws</code> (dual-stack host, preferred over IPv6). Each answers with the address it saw you
             connect from. Requests run concurrently: a new one goes out on schedule even if the previous one has not come back yet.
             Reload the page to start from scratch.</p>
-        <p>A third lane, <b>self</b>, downloads this page in full from <code>https://kuki-schmuki-tisipuki.nosocial.net/</code> every second
-            and reports its size. The page is one small file with no dependencies. On a shaky mobile connection, if this lane loads while other sites hang,
-            those sites are likely failing on their size or their hundreds of subrequests rather than on reachability. That host sends
-            <code>Access-Control-Allow-Origin</code> and <code>Timing-Allow-Origin</code>, so this lane also shows connect and request timing and the exact bytes on the wire.</p>
         <p>Per request, the log shows:</p>
         <ul>
             <li><b>connect</b>: time until the connection is ready to send (0 when an existing connection is reused).</li>
@@ -175,13 +169,6 @@ footer a:hover { color: var(--accent); }
         </div>
     </section>
 
-    <section class="card" id="card-self">
-        <h2><span>Self · kuki-schmuki-tisipuki.nosocial.net (this page, read in full)</span><span class="badge idle" data-role="fam">waiting</span></h2>
-        <div class="sizes"><div class="myip pending" data-role="myip">…</div><div class="serverip" data-role="wire"></div></div>
-        <div class="serverip" data-role="srv">server: resolving…</div>
-        <div class="note" data-role="note">Polls this page itself: one small file with no dependencies. If this lane works while other sites stall, those sites are probably too heavy for the connection.</div>
-    </section>
-
     <section class="card">
         <h2><span>Timing</span><span id="elapsed"></span></h2>
         <div class="jitter">
@@ -189,7 +176,6 @@ footer a:hover { color: var(--accent); }
             <div class="metric"><div class="label">Send jitter (σ of interval)</div><div class="value" id="ivStd">—</div><div class="sub" id="ivMax">&nbsp;</div></div>
             <div class="metric"><div class="label">IPv4 RTT jitter (RFC 3550)</div><div class="value" id="jit-v4">—</div><div class="sub" id="jitm-v4">&nbsp;</div></div>
             <div class="metric"><div class="label">IPv6 RTT jitter (RFC 3550)</div><div class="value" id="jit-v6">—</div><div class="sub" id="jitm-v6">&nbsp;</div></div>
-            <div class="metric"><div class="label">Self RTT jitter (RFC 3550)</div><div class="value" id="jit-self">—</div><div class="sub" id="jitm-self">&nbsp;</div></div>
         </div>
     </section>
 
@@ -207,16 +193,10 @@ footer a:hover { color: var(--accent); }
     </section>
 
     <section class="card">
-        <h2><span>Self aggregates, ms</span></h2>
-        <div class="scroll-x"><table><thead><tr><th>phase</th><th>n</th><th>avg</th><th>stddev</th><th>1σ p68</th><th>2σ p95</th><th>3σ p99.7</th><th>min</th><th>max</th></tr></thead><tbody id="agg-self"></tbody></table></div>
-        <div class="counters" id="cnt-self"></div>
-    </section>
-
-    <section class="card">
         <h2><span>Log (newest first)</span><span id="logCount">0 requests</span></h2>
         <div class="scroll-x">
             <table id="log">
-                <thead><tr><th>sent at</th><th>lane</th><th>#</th><th>your ip / page size</th><th>http</th><th>connect</th><th>request</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th></tr></thead>
+                <thead><tr><th>sent at</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>connect</th><th>request</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th></tr></thead>
                 <tbody></tbody>
             </table>
         </div>
@@ -229,7 +209,7 @@ footer a:hover { color: var(--accent); }
 (() => {
 'use strict';
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.0.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -239,10 +219,8 @@ const PHASES = ['connect', 'request', 'response', 'rtt'];
 const SIGMA_P = [68.27, 95.45, 99.73];
 
 const LANES = {
-    v4: { host: 'checkip.amazonaws.com', want: 4, dnsTypes: ['A'], label: 'IPv4' },
-    v6: { host: 'checkip.global.api.aws', want: 6, dnsTypes: ['AAAA'], label: 'IPv6' },
-    // Hard-coded on purpose: always the deployed copy, wherever this page was opened from (file://, kuki.nosocial.net, ...).
-    self: { host: 'kuki-schmuki-tisipuki.nosocial.net', self: true, dnsTypes: ['A', 'AAAA'], label: 'self' }
+    v4: { host: 'checkip.amazonaws.com', want: 4, dnsType: 'A', label: 'IPv4' },
+    v6: { host: 'checkip.global.api.aws', want: 6, dnsType: 'AAAA', label: 'IPv6' }
 };
 for (const [key, lane] of Object.entries(LANES)) {
     Object.assign(lane, {
@@ -256,8 +234,7 @@ for (const [key, lane] of Object.entries(LANES)) {
         taoSeen: false,
         lastIp: null, ipChanges: 0,
         jitter: null, prevRtt: null,
-        dnsAddrs: null,
-        lastSize: null, sizeMin: Infinity, sizeMax: 0
+        dnsAddrs: null
     });
 }
 
@@ -323,12 +300,12 @@ function setFam(lane, cls, text) {
 }
 
 // ---------- DNS over HTTPS: the address(es) the host resolves to ----------
-async function lookup(host, type) {
-    const typeNum = type === 'A' ? 1 : 28;
+async function resolve(lane) {
     const providers = [
-        `https://cloudflare-dns.com/dns-query?name=${host}&type=${type}`,
-        `https://dns.google/resolve?name=${host}&type=${type}`
+        `https://cloudflare-dns.com/dns-query?name=${lane.host}&type=${lane.dnsType}`,
+        `https://dns.google/resolve?name=${lane.host}&type=${lane.dnsType}`
     ];
+    const typeNum = lane.dnsType === 'A' ? 1 : 28;
     for (const url of providers) {
         try {
             const ctl = new AbortController();
@@ -337,25 +314,19 @@ async function lookup(host, type) {
             clearTimeout(t);
             if (!r.ok) continue;
             const j = await r.json();
-            return (j.Answer || []).filter((a) => a.type === typeNum).map((a) => a.data);
+            lane.dnsAddrs = (j.Answer || []).filter((a) => a.type === typeNum).map((a) => a.data);
+            renderServer(lane);
+            return;
         } catch (e) { /* try next provider */ }
     }
-    return null;
+    lane.dnsAddrs = lane.dnsAddrs || null;
+    renderServer(lane, true);
 }
-async function resolve(lane) {
-    const results = await Promise.all(lane.dnsTypes.map((t) => lookup(lane.host, t)));
-    if (results.every((r) => r == null)) {
-        if (!lane.dnsAddrs) lane.card.querySelector('[data-role=srv]').textContent = `server: DNS lookup failed (${lane.dnsTypes.join('/')})`;
-        return;
-    }
-    lane.dnsAddrs = lane.dnsTypes.map((t, i) => [t, results[i]]);
-    renderServer(lane);
-}
-function renderServer(lane) {
+function renderServer(lane, failed) {
     const el = lane.card.querySelector('[data-role=srv]');
-    const parts = lane.dnsAddrs.map(([t, addrs]) =>
-        addrs == null ? `${t}: lookup failed` : addrs.length ? `${addrs.join(', ')}  (${t})` : `no ${t} record`);
-    el.textContent = 'server: ' + parts.join(' · ');
+    if (failed && !lane.dnsAddrs) { el.textContent = `server: DNS lookup failed (${lane.dnsType})`; return; }
+    if (!lane.dnsAddrs.length) { el.textContent = `server: ${lane.host} has no ${lane.dnsType} record`; return; }
+    el.textContent = `server: ${lane.dnsAddrs.join(', ')}  (${lane.dnsType})`;
 }
 
 // ---------- one measurement ----------
@@ -370,7 +341,7 @@ async function probe(lane) {
     const t0 = performance.now();
     const ctl = new AbortController();
     const killer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
-    const rec = { status: null, ip: null, size: null, wire: null, response: null, rtt: null, connect: null, request: null, read: 0, sent: 0, outcome: 'ok', err: null };
+    const rec = { status: null, ip: null, response: null, rtt: null, connect: null, request: null, read: 0, sent: 0, outcome: 'ok', err: null };
 
     try {
         const resp = await fetch(url, { cache: 'no-store', mode: 'cors', credentials: 'omit', signal: ctl.signal, referrerPolicy: 'no-referrer' });
@@ -388,8 +359,7 @@ async function probe(lane) {
         const buf = new Uint8Array(rec.read);
         let off = 0;
         for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
-        if (lane.self) rec.size = rec.read; // decoded page size as read from the stream
-        else rec.ip = new TextDecoder().decode(buf).trim();
+        rec.ip = new TextDecoder().decode(buf).trim();
         if (!resp.ok) rec.outcome = 'err';
     } catch (e) {
         rec.outcome = ctl.signal.aborted ? 'timeout' : 'err';
@@ -410,7 +380,6 @@ async function probe(lane) {
             if (entry.responseEnd > 0 && rec.outcome !== 'timeout') rec.rtt = entry.responseEnd - s;
         }
         if (entry.transferSize > 0) rec.read = entry.transferSize;
-        if (entry.encodedBodySize > 0) rec.wire = entry.encodedBodySize;
     }
     rec.sent = estimateRequestBytes(url);
 
@@ -440,36 +409,9 @@ async function probe(lane) {
     }
     lane.prevRtt = rec.rtt;
 
-    if (lane.self) updateSelf(lane, rec);
-    else if (rec.outcome === 'ok' && rec.ip) updateIp(lane, rec.ip);
+    if (rec.outcome === 'ok' && rec.ip) updateIp(lane, rec.ip);
     fillRow(row, lane, rec);
     aggDirty = true;
-}
-
-function updateSelf(lane, rec) {
-    const el = lane.card.querySelector('[data-role=myip]');
-    const wire = lane.card.querySelector('[data-role=wire]');
-    const note = lane.card.querySelector('[data-role=note]');
-    if (rec.outcome === 'ok' && rec.size != null) {
-        lane.lastSize = rec.size;
-        lane.sizeMin = Math.min(lane.sizeMin, rec.size);
-        lane.sizeMax = Math.max(lane.sizeMax, rec.size);
-        el.textContent = `${rec.size.toLocaleString('en-US')} bytes`;
-        el.classList.remove('pending');
-        const w = [];
-        if (rec.wire != null && rec.wire !== rec.size) w.push(`${rec.wire.toLocaleString('en-US')} B compressed`);
-        if (rec.read !== rec.size) w.push(`${rec.read.toLocaleString('en-US')} B on the wire incl. headers`);
-        w.push(`loaded in ${fmt(rec.rtt)} ms`);
-        wire.textContent = w.join(' · ');
-        setFam(lane, 'ok', `HTTP ${rec.status}`);
-        note.textContent = lane.sizeMin !== lane.sizeMax
-            ? `Size varied between ${lane.sizeMin} and ${lane.sizeMax} bytes (a new release was deployed?).` : note.textContent;
-    } else if (rec.outcome === 'timeout') {
-        setFam(lane, 'bad', 'timeout');
-    } else {
-        setFam(lane, rec.status ? 'warn' : 'bad', rec.status ? `HTTP ${rec.status}` : 'failed');
-        if (lane.ok === 0) note.textContent = 'Could not load the page. It may not be deployed yet, the host may not send Access-Control-Allow-Origin, or the network is down.';
-    }
 }
 
 function updateIp(lane, ip) {
@@ -509,8 +451,7 @@ function fillRow(tr, lane, rec) {
     const ms = (v, hidden) => hidden ? ['n/a', 'na'] : [fmt(v), ''];
     const hidden = !lane.taoSeen;
     const set = (i, [t, c]) => { td[i].textContent = t; td[i].className = c; };
-    const what = lane.self ? (rec.size != null ? `page ${rec.size} B` : '') : rec.ip;
-    set(3, [what || (rec.err || ''), rec.outcome === 'ok' ? '' : 'pend']);
+    set(3, [rec.ip || (rec.err || ''), rec.outcome === 'ok' ? '' : 'pend']);
     if (rec.outcome === 'timeout') set(4, ['TIMEOUT', 's-to']);
     else if (rec.status == null) set(4, ['ERR', 's-err']);
     else set(4, [String(rec.status), rec.outcome === 'ok' ? 's-ok' : 's-err']);
@@ -577,7 +518,6 @@ function tick() {
     lastSendAt = now;
     probe(LANES.v4);
     probe(LANES.v6);
-    probe(LANES.self);
     tickNo++;
     let next = anchor + tickNo * INTERVAL_MS;
     if (next < now) { // fell behind (e.g. throttled tab): skip missed slots instead of bursting

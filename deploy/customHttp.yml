@@ -5,22 +5,7 @@
 # Amplify console → Hosting → Custom headers.
 
 customHeaders:
-  # The page polls itself at the hard-coded https://kuki-schmuki-tisipuki.nosocial.net/
-  # (the "self" lane). Opened from kuki.nosocial.net, a local file:// copy or
-  # anywhere else, that is a cross-origin fetch, so:
-  #   Access-Control-Allow-Origin lets the page read the response at all;
-  #   Timing-Allow-Origin exposes connect/request timing and exact byte
-  #   counts (transferSize, encodedBodySize) to the Resource Timing API.
-  # A public, credential-free static page, so "*" is fine.
-  - pattern: '**'
-    headers:
-      - key: 'Access-Control-Allow-Origin'
-        value: '*'
-      - key: 'Timing-Allow-Origin'
-        value: '*'
-
-  # The whole app is index.html: a cached copy pins users to an old release,
-  # and the self lane must measure a real download every time.
+  # The whole app is index.html: a cached copy pins users to an old release.
   - pattern: '/index.html'
     headers:
       - key: 'Cache-Control'
