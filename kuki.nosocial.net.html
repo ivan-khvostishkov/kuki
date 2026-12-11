@@ -55,6 +55,11 @@ button.icon { width: 32px; height: 32px; padding: 0; display: inline-flex; align
 .ico { width: 18px; height: 18px; fill: currentColor; }
 button.ghost .ico { fill: none; }
 #pauseBtn .ico-play, #pauseBtn.paused .ico-pause { display: none; }
+#heartBtn.on { color: #e11d48; border-color: #e11d48; }
+#heartBtn.on .ico { fill: #e11d48; }
+#heartBtn.beat .ico { transform: scale(1.25); }
+#heartBtn .ico { transition: transform 0.12s ease-out; }
+#log td.loc a { color: var(--accent); text-decoration: none; }
 #pauseBtn.paused .ico-play { display: inline; }
 .envgrid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 0.85rem; align-items: baseline; }
 .envgrid .k { color: var(--muted); }
@@ -180,6 +185,7 @@ footer a:hover { color: var(--accent); }
     </div>
     <div class="header-actions">
         <span id="runState" class="badge idle">starting…</span>
+        <button id="heartBtn" type="button" class="icon ghost" title="Heartbeat: off" aria-label="Heartbeat" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.4 7.6 3.6 4 7.2 4c2 0 3.6 1.1 4.8 2.8C13.2 5.1 14.8 4 16.8 4c3.6 0 5.8 3.6 4.5 7.1-1.8 4.8-9.3 9.4-9.3 9.4Z"/></svg></button>
         <button id="pauseBtn" type="button" class="icon" title="Pause" aria-label="Pause"><svg class="ico ico-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="ico ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.5-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8Z"/></svg></button>
         <button id="printBtn" type="button" class="icon ghost" title="Print, or save as PDF" aria-label="Print, or save as PDF"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z" fill="var(--surface)"/><circle cx="17.5" cy="11" r="0.6" fill="currentColor"/></svg></button>
         <button id="helpBtn" type="button" class="icon ghost" title="Help" aria-label="Help" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.2 9.3a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.4-2.8 4.2"/><circle cx="12" cy="17.6" r="0.4" fill="currentColor"/></svg></button>
@@ -215,6 +221,10 @@ footer a:hover { color: var(--accent); }
         <p><b>Print</b> (printer button) turns the page into a report of everything measured so far, with the date and time in UTC, ready to send as a document.
             In the print dialog, choose "Save as PDF" as the printer. A long run means a long log, so pause first or print just the first pages if you only need the summary.</p>
         <p>Browsers slow timers in background tabs, so keep this tab visible for 1-second spacing; the send-interval figures show when that went wrong.</p>
+        <p><b>Heartbeat</b> (heart button, off by default). Plays a soft "lub-dub" with every second's requests and two short high beeps when one fails or times out, or when the page stops measuring,
+            so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
+            with the screen locked. It also asks for your location and logs it with every request, linked to Apple Maps. The location never leaves this page.
+            Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
         <p><b>Cookies and storage.</b> This page stores nothing: no cookies, no local storage, no service worker. Anything the Browser card counts was put there by you or a browser extension. To look yourself:</p>
         <ul>
             <li><b>Chrome, Edge, Opera</b> (desktop and Android): the icon left of the address → Cookies and site data. On desktop also F12 (⌥⌘I on a Mac) → Application → Storage.</li>
@@ -294,7 +304,7 @@ footer a:hover { color: var(--accent); }
         <h2><span>Log (newest first)</span><span id="logCount">0&nbsp;requests</span></h2>
         <div class="scroll-x">
             <table id="log">
-                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>connect</th><th>request</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th></tr></thead>
+                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>connect</th><th>request</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th><th>location</th></tr></thead>
                 <tbody></tbody>
             </table>
         </div>
@@ -307,7 +317,7 @@ footer a:hover { color: var(--accent); }
 (() => {
 'use strict';
 
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -544,6 +554,7 @@ async function probe(lane) {
     lane.prevRtt = rec.rtt;
 
     if (rec.outcome === 'ok' && rec.ip) updateIp(lane, rec.ip);
+    if (rec.outcome !== 'ok') heartbeat.miss();
     fillRow(row, lane, rec);
     aggDirty = true;
 }
@@ -577,7 +588,7 @@ function cell(text, cls) {
 function addRow(lane, seq, when) {
     const tr = document.createElement('tr');
     tr.append(cell(clock(when)), cell(lane.label, 'lane-' + lane.key), cell(String(seq)));
-    for (let i = 0; i < 11; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
+    for (let i = 0; i < 12; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
     logBody.prepend(tr);
     $('logCount').textContent = `${totalRequests + 1}\u00a0requests`;
     return tr;
@@ -600,6 +611,7 @@ function fillRow(tr, lane, rec) {
     set(11, ['≈' + fmtBytes(lane.sentBytes), '']);
     set(12, [fmtBytes(lane.readBytes), '']);
     set(13, [String(lane.inflight), '']);
+    fillLocation(td[14]);
 }
 
 // ---------- aggregates ----------
@@ -646,6 +658,140 @@ function meanAbsDiff(a) {
     return s / (a.length - 1);
 }
 
+// ---------- heartbeat: sound on every tick, so polling goes on with the screen locked ----------
+// Off by default. Turning it on starts one <audio> element looping a sound made right here, and it keeps
+// playing until it is turned off: stopping and restarting audio lags and drops beats. A playing media
+// element is what phones keep running with the screen locked (the same way a video keeps playing), so the
+// page, its timers and the measurements go on in a pocket.
+// The 3-second loop holds: a "lub-dub" at 0 s, silence, and an alarm tone at 2 s. Every tick jumps back to
+// 0 s, so normally only the beat is heard, once per second, in step with the requests. A failed or timed-out
+// request jumps to the alarm. If the page is ever frozen, nothing jumps back: the loop plays on into the
+// alarm by itself, so a stalled measurement is heard as well.
+// Turning it on also starts GPS: every request then logs where it was made, linked to Apple Maps.
+// The location never leaves this page.
+const heartbeat = (() => {
+    const RATE = 22050, LOOP_S = 3, ALARM_AT = 2;
+    let el = null, url = null, watchId = null;
+    let fix = null, geoState = 'off';
+    const btn = $('heartBtn');
+
+    function makeWav() {
+        const n = RATE * LOOP_S;
+        const pcm = new Float32Array(n);
+        const add = (at, len, wave, f0, f1, vol, attack) => { // one tone with a frequency sweep and a fast decay
+            let ph = 0;
+            const i0 = Math.round(at * RATE), m = Math.round(len * RATE);
+            for (let i = 0; i < m && i0 + i < n; i++) {
+                const t = i / RATE;
+                const f = f0 * Math.pow(f1 / f0, Math.min(1, t / (len * 0.7)));
+                ph += 2 * Math.PI * f / RATE;
+                const env = t < attack ? t / attack : Math.exp(-(t - attack) / (len / 5));
+                const x = wave === 'tri' ? (2 / Math.PI) * Math.asin(Math.sin(ph)) : Math.sin(ph);
+                pcm[i0 + i] += vol * env * x;
+            }
+        };
+        add(0.02, 0.18, 'tri', 150, 70, 0.9, 0.012);   // lub
+        add(0.19, 0.18, 'tri', 140, 65, 0.6, 0.012);   // dub
+        add(ALARM_AT, 0.14, 'sin', 880, 880, 0.35, 0.01);         // alarm: two short high beeps
+        add(ALARM_AT + 0.2, 0.14, 'sin', 880, 880, 0.35, 0.01);
+        // A faint hum under the silence keeps the output from ever being "idle".
+        for (let i = 0; i < n; i++) pcm[i] += 0.002 * Math.sin(2 * Math.PI * 200 * i / RATE);
+        const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+        const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+        str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+        v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+        str(36, 'data'); v.setUint32(40, n * 2, true);
+        for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 32767, true);
+        return new Blob([buf], { type: 'audio/wav' });
+    }
+    function wake() { if (el && el.paused) el.play().catch(() => {}); }
+
+    async function start() {
+        // iOS/Safari: "playback" keeps the sound going with the ring/silent switch off and the screen locked.
+        try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older Safari */ }
+        url = URL.createObjectURL(makeWav());
+        el = document.createElement('audio');
+        el.setAttribute('playsinline', '');
+        el.loop = true;
+        el.preload = 'auto';
+        el.src = url;
+        document.body.append(el); // in the page, so the browser treats it as the page's media
+        try { await el.play(); }
+        catch (e) { alert('The browser did not allow sound: ' + (e && e.message)); stop(); return false; }
+
+        if ('mediaSession' in navigator) {
+            try {
+                navigator.mediaSession.metadata = new MediaMetadata({ title: 'Kuki.Schmuki.Tisipuki:// heartbeat', artist: '@NoSocial.Net', album: 'Polling checkip every second' });
+                navigator.mediaSession.setActionHandler('pause', () => toggle(false));
+                navigator.mediaSession.setActionHandler('stop', () => toggle(false));
+                navigator.mediaSession.setActionHandler('play', () => wake());
+                navigator.mediaSession.playbackState = 'playing';
+            } catch (e) { /* partial support */ }
+        }
+
+        if ('geolocation' in navigator) {
+            geoState = 'waiting for GPS…';
+            watchId = navigator.geolocation.watchPosition(
+                (pos) => { fix = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, t: Date.now() }; geoState = 'on'; },
+                (err) => { geoState = err.code === 1 ? 'location denied' : 'no GPS fix'; },
+                { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+        } else {
+            geoState = 'no GPS here';
+        }
+        return true;
+    }
+    function stop() {
+        if (watchId != null) navigator.geolocation.clearWatch(watchId);
+        watchId = null; fix = null; geoState = 'off';
+        if (el) { el.pause(); el.removeAttribute('src'); el.load(); el.remove(); el = null; }
+        if (url) { URL.revokeObjectURL(url); url = null; }
+        if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'none'; navigator.mediaSession.metadata = null; } catch (e) { /* ignore */ } }
+    }
+    async function toggle(on) {
+        if (on === !!el) return;
+        if (on) { if (!(await start())) return; } else stop();
+        btn.classList.toggle('on', !!el);
+        btn.setAttribute('aria-pressed', String(!!el));
+        btn.title = el ? 'Heartbeat: on (click to stop)' : 'Heartbeat: off';
+    }
+    btn.addEventListener('click', () => toggle(!el));
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('pageshow', wake);
+
+    return {
+        beat() {
+            if (!el) return;
+            el.currentTime = 0;
+            wake();
+            btn.classList.add('beat');
+            setTimeout(() => btn.classList.remove('beat'), 150);
+        },
+        miss() {
+            if (!el) return;
+            el.currentTime = ALARM_AT;
+            wake();
+        },
+        location() { return { fix, geoState, on: !!el }; }
+    };
+})();
+
+// Where the request was made: the latest GPS fix, linked to Apple Maps.
+function fillLocation(td) {
+    const { fix, geoState, on } = heartbeat.location();
+    td.textContent = '';
+    td.className = 'loc';
+    if (!on) { td.append('—'); td.classList.add('na'); return; }
+    if (!fix) { td.append(geoState); td.classList.add('pend'); return; }
+    const a = document.createElement('a');
+    a.href = `https://maps.apple.com/?ll=${fix.lat},${fix.lon}&q=${encodeURIComponent(`${fix.lat.toFixed(6)},${fix.lon.toFixed(6)}`)}`;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    const age = Math.round((Date.now() - fix.t) / 1000);
+    a.textContent = `${fix.lat.toFixed(5)}, ${fix.lon.toFixed(5)} ±${Math.round(fix.acc)} m` + (age > 10 ? ` (${age} s old)` : '');
+    td.append(a);
+}
+
 // ---------- scheduler: anchored to start time so it does not drift ----------
 function tick() {
     if (paused) return;
@@ -654,6 +800,7 @@ function tick() {
     lastSendAt = now;
     probe(LANES.v4);
     probe(LANES.v6);
+    heartbeat.beat();
     tickNo++;
     let next = anchor + tickNo * INTERVAL_MS;
     if (next < now) { // fell behind (e.g. throttled tab): skip missed slots instead of bursting
