@@ -5,23 +5,22 @@
 # Amplify console → Hosting → Custom headers.
 
 customHeaders:
-  # Open to cross-origin reads, so other pages and scripts (or a local
-  # file:// copy) can fetch and time this site. A public, credential-free
-  # static page, so "*" is fine. Timing-Allow-Origin also exposes connect and
-  # request timing and exact byte counts to the Resource Timing API.
   - pattern: '**'
     headers:
+      # Open to cross-origin reads, so other pages and scripts (or a local
+      # file:// copy) can fetch and time this site. A public, credential-free
+      # static page, so "*" is fine. Timing-Allow-Origin also exposes connect
+      # and request timing and exact byte counts to the Resource Timing API.
       - key: 'Access-Control-Allow-Origin'
         value: '*'
       - key: 'Timing-Allow-Origin'
         value: '*'
-
-  # The whole app is index.html: a cached copy pins users to an old release.
-  - pattern: '/index.html'
-    headers:
+      # No caching anywhere: not in browsers, not in proxies, not in the
+      # Amplify CDN (it honours Cache-Control). Every load is a fresh fetch,
+      # and a new release is live the moment the deployment finishes.
       - key: 'Cache-Control'
-        value: 'no-cache, no-store, must-revalidate'
-  - pattern: '/'
-    headers:
-      - key: 'Cache-Control'
-        value: 'no-cache, no-store, must-revalidate'
+        value: 'no-cache, no-store, must-revalidate, max-age=0, s-maxage=0'
+      - key: 'Pragma'
+        value: 'no-cache'
+      - key: 'Expires'
+        value: '0'
