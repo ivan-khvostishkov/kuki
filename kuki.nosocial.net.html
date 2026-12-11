@@ -66,6 +66,10 @@ button.ghost .ico { fill: none; }
 #pinBtn.on { color: var(--accent); border-color: var(--accent); }
 #helpBtn[aria-expanded="true"], #helpBtn[aria-expanded="true"]:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
 #pinBtn.on circle { fill: #fff; }
+#envBtn.on, #envBtn.on:hover { color: var(--accent); border-color: var(--accent); background: #eff6ff; }
+/* Hidden on screen only: a report always carries the Browser card. */
+#card-env.hidden { display: none; }
+@media print { #card-env.hidden { display: block; } }
 #pinBtn.on .ico { fill: var(--accent); }
 /* Heart: its outline blinks with every poll while running; pressed (sound on) it sits on red. */
 #heartBtn .ico { transition: stroke 0.2s ease-out; }
@@ -237,6 +241,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
         <button id="heartBtn" type="button" class="icon ghost" title="Heartbeat sound: off" aria-label="Heartbeat sound" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.4 7.6 3.6 4 7.2 4c2 0 3.6 1.1 4.8 2.8C13.2 5.1 14.8 4 16.8 4c3.6 0 5.8 3.6 4.5 7.1-1.8 4.8-9.3 9.4-9.3 9.4Z"/></svg></button>
         <button id="pauseBtn" type="button" class="icon" title="Pause" aria-label="Pause"><svg class="ico ico-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="ico ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.5-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8Z"/></svg></button>
         <button id="downloadBtn" type="button" class="icon ghost" title="Download the report (HTML)" aria-label="Download the report"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 16v4h16v-4"/></svg></button>
+        <button id="envBtn" type="button" class="icon ghost on" title="Browser card: shown" aria-label="Browser card" aria-pressed="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><circle cx="6" cy="6.5" r="0.4" fill="currentColor"/><circle cx="8.5" cy="6.5" r="0.4" fill="currentColor"/></svg></button>
         <button id="helpBtn" type="button" class="icon ghost" title="Help" aria-label="Help" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.2 9.3a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.4-2.8 4.2"/><circle cx="12" cy="17.6" r="0.4" fill="currentColor"/></svg></button>
     </div>
     <!-- Printed reports only: top-right of page one, a clickable link back to the live tool. -->
@@ -274,6 +279,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
         <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped.
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
+        <p><b>Browser card</b> (window button, shown by default). Hide it to keep the live metrics on one screen, with the log below. Reports always include it.</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
             Local storage stays empty unless you tick <b>persist</b> on the log: then the log is kept there under one key, <code>kuki.log</code>, and survives restarts; untick it to remove it.
             Anything else the Browser card counts was put there by you or a browser extension. To look yourself:</p>
@@ -385,7 +391,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.14.1';
+const APP_VERSION = '1.15.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1089,6 +1095,7 @@ function reportFile() {
     preparePrint();
     const doc = document.documentElement.cloneNode(true);
     doc.classList.add('snapshot');
+    doc.querySelector('#card-env').classList.remove('hidden');
     doc.classList.remove('foot-repeat');
     doc.querySelectorAll('script:not(#footDetect), link[rel=manifest], link[rel=apple-touch-icon], #updateNote, .header-actions, footer, .persist-row, #help:not(.open)')
         .forEach((el) => el.remove());
@@ -1112,6 +1119,15 @@ async function downloadReport() {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 $('downloadBtn').addEventListener('click', downloadReport);
+
+// Browser card: shown by default; hiding it leaves the live metrics on one screen, with the log below.
+$('envBtn').addEventListener('click', () => {
+    const shown = $('card-env').classList.toggle('hidden') === false;
+    const btn = $('envBtn');
+    btn.classList.toggle('on', shown);
+    btn.setAttribute('aria-pressed', String(shown));
+    btn.title = shown ? 'Browser card: shown' : 'Browser card: hidden';
+});
 
 $('helpBtn').addEventListener('click', () => {
     const open = $('help').classList.toggle('open');
