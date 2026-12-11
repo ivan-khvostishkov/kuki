@@ -75,7 +75,11 @@ button.ghost .ico { fill: none; }
 .envgrid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 0.85rem; align-items: baseline; }
 .envgrid .k { color: var(--muted); }
 .envgrid .v { font-family: var(--mono); overflow-wrap: anywhere; color: var(--text); }
-.certfp { font-size: 0.72rem; }
+/* The fingerprint stays on one line and shrinks to fit its column (95 monospace characters, about 57em). */
+#envCerts { container-type: inline-size; min-width: 0; }
+.certfp { font-size: 0.5rem; font-size: min(0.72rem, calc(100cqw / 58)); white-space: nowrap; }
+.nowrap { white-space: nowrap; }
+.certmeta { font-size: 0.8rem; color: var(--muted); }
 .envgrid .v.prose { font-family: inherit; color: var(--text-2); word-break: normal; overflow-wrap: break-word; }
 .envgrid .v.zero { color: var(--ok); }
 .envgrid .v.nonzero { color: var(--warn); }
@@ -350,7 +354,7 @@ tfoot.print-spacer { display: none; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.9.6';
+const APP_VERSION = '1.9.7';
 {
     // Blink (Chrome, Edge, Opera on desktop and Android) and Gecko (Firefox outside iOS) repeat fixed elements per printed page.
     const ua = navigator.userAgent;
@@ -1023,12 +1027,16 @@ const CERTS_RECORDED = '2026-12-11';
             a.textContent = host;
             line.append(a);
         });
-        line.append(` (recorded ${CERTS_RECORDED})` + (c.certs.length > 1 ? ': any one of' : ':'));
+        line.append(c.certs.length > 1 ? ': any one of' : ':');
         for (const cert of c.certs) {
             const fp = document.createElement('div');
             fp.className = 'certfp';
-            fp.textContent = `${cert.sha256} (valid until ${cert.until})`;
-            line.append(fp);
+            fp.textContent = cert.sha256;
+            const meta = document.createElement('div');
+            meta.className = 'certmeta';
+            const date = d => Object.assign(document.createElement('span'), { className: 'nowrap', textContent: d });
+            meta.append('(recorded ', date(CERTS_RECORDED), ', valid till ', date(cert.until), ')');
+            line.append(fp, meta);
         }
         el.append(line);
     }
