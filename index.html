@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kuki/Schmuki/Tisipuki - IPv4 / IPv6 Reachability &amp; Latency Monitor</title>
+<meta name="description" content="Shows your public IPv4 and IPv6 address and polls AWS checkip every second, logging connect, request, response and round-trip latency with avg, stddev and 1/2/3-sigma percentiles.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%234d8dff' d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 6h-2.9a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8ZM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4ZM4.3 14a8.2 8.2 0 0 1 0-4h3.4a16.5 16.5 0 0 0 0 4H4.3Zm.8 2h2.9c.3 1.3.8 2.5 1.4 3.6A8 8 0 0 1 5.1 16ZM8 8H5.1a8 8 0 0 1 4.3-3.6C8.8 5.5 8.3 6.7 8 8Zm4 12c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4Zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4Zm.3 5.6c.6-1.1 1.1-2.3 1.4-3.6h2.9a8 8 0 0 1-4.3 3.6Zm1.7-5.6a16.5 16.5 0 0 0 0-4h3.4a8.2 8.2 0 0 1 0 4h-3.4Z'/%3E%3C/svg%3E">
+<style>
+:root {
+    --accent: #4d8dff;
+    --accent-hover: #2f6fe0;
+    --accent-glow: rgba(77, 141, 255, 0.3);
+    --bg: #14171f;
+    --surface: #1f2430;
+    --surface-hover: #262d3c;
+    --border: #333c4d;
+    --muted: #888;
+    --ok: #4cd08a;
+    --warn: #ffb44d;
+    --bad: #ff6b6b;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    background: var(--bg);
+    color: #fff;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    background: var(--surface);
+    box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+    gap: 15px;
+    flex-wrap: wrap;
+}
+.logo-title { display: flex; align-items: center; gap: 15px; flex-wrap: wrap; }
+.logo { width: 2.5rem; height: 2.5rem; fill: var(--accent); flex: none; }
+h1 { font-size: 2rem; margin: 0; }
+.subtitle { font-size: 0.9rem; color: var(--muted); margin-left: -10px; }
+.header-actions { display: flex; gap: 12px; align-items: center; }
+button {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 14px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s, box-shadow 0.2s;
+}
+button:hover { background: var(--accent-hover); box-shadow: 0 0 12px var(--accent-glow); }
+button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+button.ghost:hover { color: var(--accent); border-color: var(--accent); box-shadow: none; }
+main { flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+.card {
+    background: var(--surface);
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    padding: 16px 18px;
+}
+.card h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; margin-bottom: 10px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+.myip { font-family: var(--mono); font-size: clamp(1.4rem, 3.6vw, 2.4rem); font-weight: 700; word-break: break-all; line-height: 1.2; }
+.myip.pending { color: var(--muted); }
+.serverip { font-family: var(--mono); font-size: 0.95rem; color: #bbb; margin-top: 8px; word-break: break-all; }
+.note { font-size: 0.8rem; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+.badge { display: inline-block; font-size: 0.72rem; padding: 2px 8px; border-radius: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.badge.ok { background: rgba(76, 208, 138, 0.15); color: var(--ok); }
+.badge.warn { background: rgba(255, 180, 77, 0.15); color: var(--warn); }
+.badge.bad { background: rgba(255, 107, 107, 0.15); color: var(--bad); }
+.badge.idle { background: var(--surface-hover); color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 0.82rem; }
+th, td { padding: 4px 8px; text-align: right; white-space: nowrap; }
+th { color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); }
+th:first-child, td:first-child { text-align: left; }
+tbody tr:hover { background: var(--surface-hover); }
+.scroll-x { overflow-x: auto; }
+.counters { display: flex; flex-wrap: wrap; gap: 6px 16px; font-family: var(--mono); font-size: 0.82rem; color: #ccc; margin-top: 10px; }
+.counters b { color: #fff; }
+.jitter { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.metric .label { font-size: 0.78rem; color: var(--muted); }
+.metric .value { font-family: var(--mono); font-size: 1.3rem; font-weight: 700; }
+.metric .sub { font-family: var(--mono); font-size: 0.78rem; color: #aaa; }
+#log td.lane-v4 { color: #8fb6ff; }
+#log td.lane-v6 { color: #c49bff; }
+#log .s-ok { color: var(--ok); }
+#log .s-to { color: var(--bad); }
+#log .s-err { color: var(--warn); }
+#log .pend { color: var(--muted); }
+#log .na { color: #555; }
+#help { display: none; }
+#help.open { display: block; }
+#help p, #help li { font-size: 0.88rem; line-height: 1.5; color: #ccc; }
+#help ul { margin: 6px 0 6px 20px; }
+#help p + p { margin-top: 8px; }
+code { font-family: var(--mono); font-size: 0.85em; background: var(--surface-hover); padding: 1px 5px; border-radius: 4px; }
+footer { text-align: center; padding: 18px; font-size: 0.8rem; color: var(--muted); }
+footer a { color: var(--muted); }
+footer a:hover { color: var(--accent); }
+@media (max-width: 600px) {
+    h1 { font-size: 1.4rem; }
+    main { padding: 12px; gap: 12px; }
+}
+</style>
+</head>
+<body>
+<header>
+    <div class="logo-title">
+        <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 6h-2.9a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8ZM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4ZM4.3 14a8.2 8.2 0 0 1 0-4h3.4a16.5 16.5 0 0 0 0 4H4.3Zm.8 2h2.9c.3 1.3.8 2.5 1.4 3.6A8 8 0 0 1 5.1 16ZM8 8H5.1a8 8 0 0 1 4.3-3.6C8.8 5.5 8.3 6.7 8 8Zm4 12c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4Zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4Zm.3 5.6c.6-1.1 1.1-2.3 1.4-3.6h2.9a8 8 0 0 1-4.3 3.6Zm1.7-5.6a16.5 16.5 0 0 0 0-4h3.4a8.2 8.2 0 0 1 0 4h-3.4Z"/></svg>
+        <h1>Kuki/Schmuki/Tisipuki</h1>
+        <span class="subtitle">by NoSocial.Net</span>
+    </div>
+    <div class="header-actions">
+        <span id="runState" class="badge idle">starting…</span>
+        <button id="pauseBtn" type="button">Pause</button>
+        <button id="helpBtn" type="button" class="ghost" aria-expanded="false">?</button>
+    </div>
+</header>
+
+<main>
+    <section id="help" class="card">
+        <h2>What is this</h2>
+        <p>Every second this page sends one request to <code>checkip.amazonaws.com</code> (IPv4-only host) and one to
+            <code>checkip.global.api.aws</code> (dual-stack host, preferred over IPv6). Each answers with the address it saw you
+            connect from. Requests run concurrently: a new one goes out on schedule even if the previous one has not come back yet.
+            Reload the page to start from scratch.</p>
+        <p>Per request, the log shows:</p>
+        <ul>
+            <li><b>connect</b>: time until the connection is ready to send (0 when an existing connection is reused).</li>
+            <li><b>request</b>: time until the request was handed to the network.</li>
+            <li><b>response</b>: time to the first byte of the response.</li>
+            <li><b>rtt</b>: time to the last byte of the response.</li>
+        </ul>
+        <p>Each request has a 2&nbsp;s connect timeout plus a 2&nbsp;s response timeout, so it is cut off after 4&nbsp;s. A request that
+            times out or fails counts as 4000&nbsp;ms in every phase it did not finish, so the aggregates show the loss instead of hiding it.
+            The 1σ, 2σ and 3σ columns are the 68.27th, 95.45th and 99.73th percentiles.</p>
+        <p><b>Browser limits.</b> A web page cannot choose IPv4 or IPv6, and cannot see which server address it connected to. So the
+            family is checked from the address the server reports back, and the server address shown is what DNS returns for the host
+            (resolved over DNS-over-HTTPS), not necessarily the one your browser used. The connect and request phases, header bytes and bytes sent are
+            visible to a page only when the server sends <code>Timing-Allow-Origin</code>. AWS checkip does not, so those columns show
+            <span class="na">n/a</span>. Then <b>response</b> is measured as the moment the response headers arrive, and <b>read</b>
+            counts body bytes only. Behind an IPv6-to-IPv4 NAT64 gateway the IPv6 lane cannot tell the difference.</p>
+        <p>Browsers slow timers in background tabs, so keep this tab visible for 1-second spacing; the send-interval figures show when that went wrong.</p>
+    </section>
+
+    <section class="grid2">
+        <div class="card" id="card-v4">
+            <h2><span>IPv4 · checkip.amazonaws.com</span><span class="badge idle" data-role="fam">waiting</span></h2>
+            <div class="myip pending" data-role="myip">…</div>
+            <div class="serverip" data-role="srv">server: resolving…</div>
+            <div class="note" data-role="note"></div>
+        </div>
+        <div class="card" id="card-v6">
+            <h2><span>IPv6 · checkip.global.api.aws</span><span class="badge idle" data-role="fam">waiting</span></h2>
+            <div class="myip pending" data-role="myip">…</div>
+            <div class="serverip" data-role="srv">server: resolving…</div>
+            <div class="note" data-role="note"></div>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2><span>Timing</span><span id="elapsed"></span></h2>
+        <div class="jitter">
+            <div class="metric"><div class="label">Send interval (target 1000 ms)</div><div class="value" id="ivAvg">—</div><div class="sub" id="ivSub">&nbsp;</div></div>
+            <div class="metric"><div class="label">Send jitter (σ of interval)</div><div class="value" id="ivStd">—</div><div class="sub" id="ivMax">&nbsp;</div></div>
+            <div class="metric"><div class="label">IPv4 RTT jitter (RFC 3550)</div><div class="value" id="jit-v4">—</div><div class="sub" id="jitm-v4">&nbsp;</div></div>
+            <div class="metric"><div class="label">IPv6 RTT jitter (RFC 3550)</div><div class="value" id="jit-v6">—</div><div class="sub" id="jitm-v6">&nbsp;</div></div>
+        </div>
+    </section>
+
+    <section class="grid2">
+        <div class="card">
+            <h2><span>IPv4 aggregates, ms</span></h2>
+            <div class="scroll-x"><table><thead><tr><th>phase</th><th>n</th><th>avg</th><th>stddev</th><th>1σ p68</th><th>2σ p95</th><th>3σ p99.7</th><th>min</th><th>max</th></tr></thead><tbody id="agg-v4"></tbody></table></div>
+            <div class="counters" id="cnt-v4"></div>
+        </div>
+        <div class="card">
+            <h2><span>IPv6 aggregates, ms</span></h2>
+            <div class="scroll-x"><table><thead><tr><th>phase</th><th>n</th><th>avg</th><th>stddev</th><th>1σ p68</th><th>2σ p95</th><th>3σ p99.7</th><th>min</th><th>max</th></tr></thead><tbody id="agg-v6"></tbody></table></div>
+            <div class="counters" id="cnt-v6"></div>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2><span>Log (newest first)</span><span id="logCount">0 requests</span></h2>
+        <div class="scroll-x">
+            <table id="log">
+                <thead><tr><th>sent at</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>connect</th><th>request</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<footer>Kuki/Schmuki/Tisipuki by <a href="https://nosocial.net" target="_blank" rel="noopener">NoSocial.Net</a> · runs entirely in your browser, no data leaves it except the checkip and DNS lookups</footer>
+
+<script>
+(() => {
+'use strict';
+
+const INTERVAL_MS = 1000;
+const CONNECT_TIMEOUT_MS = 2000;
+const RESPONSE_TIMEOUT_MS = 2000;
+const TIMEOUT_MS = CONNECT_TIMEOUT_MS + RESPONSE_TIMEOUT_MS;
+const DNS_REFRESH_MS = 60000;
+const PHASES = ['connect', 'request', 'response', 'rtt'];
+const SIGMA_P = [68.27, 95.45, 99.73];
+
+const LANES = {
+    v4: { host: 'checkip.amazonaws.com', want: 4, dnsType: 'A', label: 'IPv4' },
+    v6: { host: 'checkip.global.api.aws', want: 6, dnsType: 'AAAA', label: 'IPv6' }
+};
+for (const [key, lane] of Object.entries(LANES)) {
+    Object.assign(lane, {
+        key,
+        card: document.getElementById('card-' + key),
+        seq: 0,
+        inflight: 0,
+        samples: { connect: [], request: [], response: [], rtt: [] },
+        ok: 0, timeouts: 0, errors: 0, done: 0,
+        sentBytes: 0, readBytes: 0,
+        taoSeen: false,
+        lastIp: null, ipChanges: 0,
+        jitter: null, prevRtt: null,
+        dnsAddrs: null
+    });
+}
+
+const $ = (id) => document.getElementById(id);
+const logBody = document.querySelector('#log tbody');
+const intervals = [];
+let lastSendAt = null;
+let paused = false;
+let tickNo = 0;
+let anchor = performance.now();
+let timer = null;
+let totalRequests = 0;
+let aggDirty = true;
+const startedAt = Date.now();
+if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(5000);
+performance.addEventListener && performance.addEventListener('resourcetimingbufferfull', () => performance.clearResourceTimings());
+
+// ---------- helpers ----------
+const fmt = (v, d = 1) => (v == null || !isFinite(v)) ? '—' : v.toFixed(d);
+const fmtBytes = (n) => n >= 1048576 ? (n / 1048576).toFixed(2) + ' MiB' : n >= 10240 ? (n / 1024).toFixed(1) + ' KiB' : String(n);
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+const clock = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+const ipFamily = (ip) => /^[0-9.]+$/.test(ip) ? 4 : (ip.includes(':') ? 6 : 0);
+
+function percentile(sorted, p) {
+    if (!sorted.length) return NaN;
+    const rank = (p / 100) * (sorted.length - 1);
+    const lo = Math.floor(rank), hi = Math.ceil(rank);
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (rank - lo);
+}
+function stats(arr) {
+    const n = arr.length;
+    if (!n) return { n: 0 };
+    let sum = 0;
+    for (const v of arr) sum += v;
+    const avg = sum / n;
+    let sq = 0;
+    for (const v of arr) sq += (v - avg) * (v - avg);
+    const sorted = Float64Array.from(arr).sort();
+    return {
+        n, avg,
+        std: n > 1 ? Math.sqrt(sq / (n - 1)) : 0,
+        p: SIGMA_P.map((p) => percentile(sorted, p)),
+        min: sorted[0], max: sorted[n - 1]
+    };
+}
+
+// Rough size of the request as an HTTP/1.1 message. The real HTTP/2 or HTTP/3 frames are smaller (HPACK/QPACK).
+function estimateRequestBytes(url) {
+    const u = new URL(url);
+    const origin = location.origin === 'null' || location.protocol === 'file:' ? 'null' : location.origin;
+    const head = `GET ${u.pathname}${u.search} HTTP/1.1\r\nHost: ${u.host}\r\nOrigin: ${origin}\r\n` +
+        `User-Agent: ${navigator.userAgent}\r\nAccept: */*\r\nAccept-Encoding: gzip, deflate, br\r\n` +
+        `Accept-Language: ${navigator.language}\r\nCache-Control: no-cache\r\nPragma: no-cache\r\n` +
+        `Sec-Fetch-Mode: cors\r\nSec-Fetch-Site: cross-site\r\nSec-Fetch-Dest: empty\r\n\r\n`;
+    return new TextEncoder().encode(head).length;
+}
+
+function setFam(lane, cls, text) {
+    const b = lane.card.querySelector('[data-role=fam]');
+    b.className = 'badge ' + cls;
+    b.textContent = text;
+}
+
+// ---------- DNS over HTTPS: the address(es) the host resolves to ----------
+async function resolve(lane) {
+    const providers = [
+        `https://cloudflare-dns.com/dns-query?name=${lane.host}&type=${lane.dnsType}`,
+        `https://dns.google/resolve?name=${lane.host}&type=${lane.dnsType}`
+    ];
+    const typeNum = lane.dnsType === 'A' ? 1 : 28;
+    for (const url of providers) {
+        try {
+            const ctl = new AbortController();
+            const t = setTimeout(() => ctl.abort(), 5000);
+            const r = await fetch(url, { headers: { accept: 'application/dns-json' }, signal: ctl.signal, cache: 'no-store' });
+            clearTimeout(t);
+            if (!r.ok) continue;
+            const j = await r.json();
+            lane.dnsAddrs = (j.Answer || []).filter((a) => a.type === typeNum).map((a) => a.data);
+            renderServer(lane);
+            return;
+        } catch (e) { /* try next provider */ }
+    }
+    lane.dnsAddrs = lane.dnsAddrs || null;
+    renderServer(lane, true);
+}
+function renderServer(lane, failed) {
+    const el = lane.card.querySelector('[data-role=srv]');
+    if (failed && !lane.dnsAddrs) { el.textContent = `server: DNS lookup failed (${lane.dnsType})`; return; }
+    if (!lane.dnsAddrs.length) { el.textContent = `server: ${lane.host} has no ${lane.dnsType} record`; return; }
+    el.textContent = `server: ${lane.dnsAddrs.join(', ')}  (${lane.dnsType})`;
+}
+
+// ---------- one measurement ----------
+async function probe(lane) {
+    const seq = ++lane.seq;
+    const url = `https://${lane.host}/?kst=${Date.now().toString(36)}-${seq}`;
+    const sentWall = new Date();
+    const row = addRow(lane, seq, sentWall);
+    lane.inflight++;
+    totalRequests++;
+
+    const t0 = performance.now();
+    const ctl = new AbortController();
+    const killer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+    const rec = { status: null, ip: null, response: null, rtt: null, connect: null, request: null, read: 0, sent: 0, outcome: 'ok', err: null };
+
+    try {
+        const resp = await fetch(url, { cache: 'no-store', mode: 'cors', credentials: 'omit', signal: ctl.signal, referrerPolicy: 'no-referrer' });
+        rec.response = performance.now() - t0;
+        rec.status = resp.status;
+        const reader = resp.body.getReader();
+        const chunks = [];
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            chunks.push(value);
+            rec.read += value.byteLength;
+        }
+        rec.rtt = performance.now() - t0;
+        const buf = new Uint8Array(rec.read);
+        let off = 0;
+        for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
+        rec.ip = new TextDecoder().decode(buf).trim();
+        if (!resp.ok) rec.outcome = 'err';
+    } catch (e) {
+        rec.outcome = ctl.signal.aborted ? 'timeout' : 'err';
+        rec.err = ctl.signal.aborted ? 'timeout' : (e && e.message) || 'network error';
+    } finally {
+        clearTimeout(killer);
+    }
+
+    // Detailed phases from Resource Timing, visible only if the server sends Timing-Allow-Origin.
+    const entry = performance.getEntriesByName(url, 'resource')[0];
+    if (entry) {
+        const s = entry.startTime;
+        if (entry.connectEnd > 0 && entry.requestStart > 0) {
+            lane.taoSeen = true;
+            rec.connect = Math.max(0, entry.connectEnd - s);
+            rec.request = Math.max(0, entry.requestStart - s);
+            if (entry.responseStart > 0) rec.response = entry.responseStart - s;
+            if (entry.responseEnd > 0 && rec.outcome !== 'timeout') rec.rtt = entry.responseEnd - s;
+        }
+        if (entry.transferSize > 0) rec.read = entry.transferSize;
+    }
+    rec.sent = estimateRequestBytes(url);
+
+    // Timed-out or failed requests count at the timeout latency for every phase they did not finish.
+    if (rec.outcome !== 'ok') {
+        if (lane.taoSeen) {
+            if (rec.connect == null) rec.connect = TIMEOUT_MS;
+            if (rec.request == null) rec.request = TIMEOUT_MS;
+        }
+        if (rec.response == null) rec.response = TIMEOUT_MS;
+        if (rec.rtt == null || rec.outcome === 'timeout') rec.rtt = TIMEOUT_MS;
+    }
+
+    lane.inflight--;
+    lane.done++;
+    if (rec.outcome === 'ok') lane.ok++;
+    else if (rec.outcome === 'timeout') lane.timeouts++;
+    else lane.errors++;
+    lane.sentBytes += rec.sent;
+    lane.readBytes += rec.read;
+    for (const ph of PHASES) if (rec[ph] != null) lane.samples[ph].push(rec[ph]);
+
+    // RFC 3550 interarrival jitter estimate on RTT
+    if (lane.prevRtt != null) {
+        const d = Math.abs(rec.rtt - lane.prevRtt);
+        lane.jitter = (lane.jitter || 0) + (d - (lane.jitter || 0)) / 16;
+    }
+    lane.prevRtt = rec.rtt;
+
+    if (rec.outcome === 'ok' && rec.ip) updateIp(lane, rec.ip);
+    fillRow(row, lane, rec);
+    aggDirty = true;
+}
+
+function updateIp(lane, ip) {
+    const el = lane.card.querySelector('[data-role=myip]');
+    const note = lane.card.querySelector('[data-role=note]');
+    if (lane.lastIp && lane.lastIp !== ip) lane.ipChanges++;
+    lane.lastIp = ip;
+    el.textContent = ip;
+    el.classList.remove('pending');
+    const fam = ipFamily(ip);
+    if (fam === lane.want) setFam(lane, 'ok', `IPv${fam} ✓`);
+    else if (fam) setFam(lane, 'warn', `got IPv${fam}`);
+    else setFam(lane, 'bad', 'unexpected reply');
+    let msg = '';
+    if (lane.want === 6 && fam === 4) msg = 'No IPv6 path: the dual-stack host was reached over IPv4.';
+    if (lane.ipChanges) msg += (msg ? ' ' : '') + `Your address changed ${lane.ipChanges}× since load.`;
+    note.textContent = msg;
+}
+
+// ---------- log ----------
+function cell(text, cls) {
+    const td = document.createElement('td');
+    td.textContent = text;
+    if (cls) td.className = cls;
+    return td;
+}
+function addRow(lane, seq, when) {
+    const tr = document.createElement('tr');
+    tr.append(cell(clock(when)), cell(lane.label, 'lane-' + lane.key), cell(String(seq)));
+    for (let i = 0; i < 11; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
+    logBody.prepend(tr);
+    $('logCount').textContent = `${totalRequests + 1} requests`;
+    return tr;
+}
+function fillRow(tr, lane, rec) {
+    const td = tr.children;
+    const ms = (v, hidden) => hidden ? ['n/a', 'na'] : [fmt(v), ''];
+    const hidden = !lane.taoSeen;
+    const set = (i, [t, c]) => { td[i].textContent = t; td[i].className = c; };
+    set(3, [rec.ip || (rec.err || ''), rec.outcome === 'ok' ? '' : 'pend']);
+    if (rec.outcome === 'timeout') set(4, ['TIMEOUT', 's-to']);
+    else if (rec.status == null) set(4, ['ERR', 's-err']);
+    else set(4, [String(rec.status), rec.outcome === 'ok' ? 's-ok' : 's-err']);
+    set(5, ms(rec.connect, hidden));
+    set(6, ms(rec.request, hidden));
+    set(7, ms(rec.response));
+    set(8, ms(rec.rtt));
+    set(9, ['≈' + rec.sent, '']);
+    set(10, [String(rec.read), '']);
+    set(11, ['≈' + fmtBytes(lane.sentBytes), '']);
+    set(12, [fmtBytes(lane.readBytes), '']);
+    set(13, [String(lane.inflight), '']);
+}
+
+// ---------- aggregates ----------
+function renderAgg() {
+    if (!aggDirty) return;
+    aggDirty = false;
+    for (const lane of Object.values(LANES)) {
+        const tb = $('agg-' + lane.key);
+        tb.textContent = '';
+        for (const ph of PHASES) {
+            const tr = document.createElement('tr');
+            if (!lane.taoSeen && (ph === 'connect' || ph === 'request')) {
+                tr.append(cell(ph), cell('0'));
+                for (let i = 0; i < 7; i++) tr.append(cell('n/a', 'na'));
+                tr.style.color = '#555';
+            } else {
+                const s = stats(lane.samples[ph]);
+                tr.append(cell(ph), cell(String(s.n)), cell(fmt(s.avg)), cell(fmt(s.std)),
+                    cell(fmt(s.p && s.p[0])), cell(fmt(s.p && s.p[1])), cell(fmt(s.p && s.p[2])), cell(fmt(s.min)), cell(fmt(s.max)));
+            }
+            tb.append(tr);
+        }
+        const loss = lane.done ? ((lane.timeouts + lane.errors) / lane.done * 100) : 0;
+        $('cnt-' + lane.key).innerHTML =
+            `<span>sent <b>${lane.seq}</b></span><span>ok <b>${lane.ok}</b></span>` +
+            `<span>timeout <b>${lane.timeouts}</b></span><span>error <b>${lane.errors}</b></span>` +
+            `<span>loss <b>${loss.toFixed(2)}%</b></span><span>in flight <b>${lane.inflight}</b></span>` +
+            `<span>Σ sent <b>≈${fmtBytes(lane.sentBytes)}</b></span><span>Σ read <b>${fmtBytes(lane.readBytes)}</b></span>`;
+        $('jit-' + lane.key).textContent = lane.jitter == null ? '—' : fmt(lane.jitter, 2) + ' ms';
+        const r = lane.samples.rtt;
+        $('jitm-' + lane.key).textContent = r.length > 1 ? `mean |ΔRTT| ${fmt(meanAbsDiff(r), 2)} ms` : ' ';
+    }
+    const iv = stats(intervals);
+    if (iv.n) {
+        $('ivAvg').textContent = fmt(iv.avg, 1) + ' ms';
+        $('ivSub').textContent = `min ${fmt(iv.min)} · max ${fmt(iv.max)} · n ${iv.n}`;
+        $('ivStd').textContent = fmt(iv.std, 2) + ' ms';
+        $('ivMax').textContent = `p95 ${fmt(iv.p[1])} · p99.7 ${fmt(iv.p[2])}`;
+    }
+}
+function meanAbsDiff(a) {
+    let s = 0;
+    for (let i = 1; i < a.length; i++) s += Math.abs(a[i] - a[i - 1]);
+    return s / (a.length - 1);
+}
+
+// ---------- scheduler: anchored to start time so it does not drift ----------
+function tick() {
+    if (paused) return;
+    const now = performance.now();
+    if (lastSendAt != null) intervals.push(now - lastSendAt);
+    lastSendAt = now;
+    probe(LANES.v4);
+    probe(LANES.v6);
+    tickNo++;
+    let next = anchor + tickNo * INTERVAL_MS;
+    if (next < now) { // fell behind (e.g. throttled tab): skip missed slots instead of bursting
+        tickNo = Math.ceil((now - anchor) / INTERVAL_MS);
+        next = anchor + tickNo * INTERVAL_MS;
+    }
+    timer = setTimeout(tick, Math.max(0, next - performance.now()));
+}
+
+function setRunState() {
+    const b = $('runState');
+    b.className = 'badge ' + (paused ? 'warn' : 'ok');
+    b.textContent = paused ? 'paused' : 'polling every 1 s';
+    $('pauseBtn').textContent = paused ? 'Resume' : 'Pause';
+}
+$('pauseBtn').addEventListener('click', () => {
+    paused = !paused;
+    clearTimeout(timer);
+    if (!paused) {
+        anchor = performance.now();
+        tickNo = 0;
+        lastSendAt = null; // the pause gap is not jitter
+        tick();
+    }
+    setRunState();
+});
+$('helpBtn').addEventListener('click', () => {
+    const open = $('help').classList.toggle('open');
+    $('helpBtn').setAttribute('aria-expanded', String(open));
+});
+
+setInterval(() => {
+    renderAgg();
+    const s = Math.floor((Date.now() - startedAt) / 1000);
+    $('elapsed').textContent = `running ${Math.floor(s / 3600)}h ${pad(Math.floor(s / 60) % 60)}m ${pad(s % 60)}s`;
+}, 500);
+
+for (const lane of Object.values(LANES)) {
+    resolve(lane);
+    setInterval(() => resolve(lane), DNS_REFRESH_MS);
+}
+setRunState();
+tick();
+})();
+</script>
+</body>
+</html>
