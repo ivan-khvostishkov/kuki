@@ -73,6 +73,8 @@ main { flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 20px; d
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
 .myip { font-family: var(--mono); font-size: clamp(1.4rem, 3.6vw, 2.4rem); font-weight: 700; word-break: break-all; line-height: 1.2; }
 .myip.pending { color: var(--muted); }
+a.iplink { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--border); }
+a.iplink:hover { color: var(--accent); border-bottom-color: var(--accent); }
 .serverip { font-family: var(--mono); font-size: 0.95rem; color: #bbb; margin-top: 8px; word-break: break-all; }
 .note { font-size: 0.8rem; color: var(--muted); margin-top: 6px; line-height: 1.4; }
 .badge { display: inline-block; font-size: 0.72rem; padding: 2px 8px; border-radius: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; }
@@ -296,6 +298,19 @@ function estimateRequestBytes(url) {
     return new TextEncoder().encode(head).length;
 }
 
+// An IP address as a link to its page on bgp.he.net (prefix, ASN, peers), in a new tab.
+function ipLink(ip) {
+    if (!/^[0-9A-Fa-f:.]+$/.test(ip)) return document.createTextNode(ip);
+    const a = document.createElement('a');
+    a.className = 'iplink';
+    a.href = 'https://bgp.he.net/ip/' + ip;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.title = 'Look up ' + ip + ' on bgp.he.net';
+    a.textContent = ip;
+    return a;
+}
+
 function setFam(lane, cls, text) {
     const b = lane.card.querySelector('[data-role=fam]');
     b.className = 'badge ' + cls;
@@ -329,7 +344,9 @@ function renderServer(lane, failed) {
     const el = lane.card.querySelector('[data-role=srv]');
     if (failed && !lane.dnsAddrs) { el.textContent = `server: DNS lookup failed (${lane.dnsType})`; return; }
     if (!lane.dnsAddrs.length) { el.textContent = `server: ${lane.host} has no ${lane.dnsType} record`; return; }
-    el.textContent = `server: ${lane.dnsAddrs.join(', ')}  (${lane.dnsType})`;
+    el.textContent = 'server: ';
+    lane.dnsAddrs.forEach((ip, i) => { if (i) el.append(', '); el.append(ipLink(ip)); });
+    el.append(`  (${lane.dnsType})`);
 }
 
 // ---------- one measurement ----------
@@ -422,7 +439,8 @@ function updateIp(lane, ip) {
     const note = lane.card.querySelector('[data-role=note]');
     if (lane.lastIp && lane.lastIp !== ip) lane.ipChanges++;
     lane.lastIp = ip;
-    el.textContent = ip;
+    el.textContent = '';
+    el.append(ipLink(ip));
     el.classList.remove('pending');
     const fam = ipFamily(ip);
     if (fam === lane.want) setFam(lane, 'ok', `IPv${fam} ✓`);
