@@ -56,7 +56,6 @@ h1 { font-size: 2rem; margin: 0; }
 .envgrid .v.prose { font-family: inherit; color: var(--text-2); }
 .envgrid .v.zero { color: var(--ok); }
 .envgrid .v.nonzero { color: var(--warn); }
-.envgrid pre { font-family: var(--mono); font-size: 0.78rem; white-space: pre-wrap; word-break: break-all; background: var(--surface-hover); padding: 6px 8px; border-radius: 6px; margin-top: 4px; color: var(--text-2); }
 @media (max-width: 600px) { .envgrid { grid-template-columns: 1fr; gap: 2px; } .envgrid .k { margin-top: 6px; } }
 .header-actions { display: flex; gap: 12px; align-items: center; }
 button {
@@ -104,6 +103,7 @@ tbody tr:hover { background: var(--surface-hover); }
 .scroll-x { overflow-x: auto; }
 .counters { display: flex; flex-wrap: wrap; gap: 6px 16px; font-family: var(--mono); font-size: 0.82rem; color: var(--text-2); margin-top: 10px; }
 .counters b { color: var(--text); }
+.counters .brk { flex-basis: 100%; height: 0; }
 .jitter { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .metric .label { font-size: 0.78rem; color: var(--muted); }
 .metric .value { font-family: var(--mono); font-size: 1.3rem; font-weight: 700; }
@@ -134,7 +134,7 @@ footer a:hover { color: var(--accent); }
     html, body { background: #fff; }
     body { min-height: 0; display: block; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .print-only { display: block; }
-    .header-actions, #help, a.donate { display: none !important; }
+    .header-actions, #help, footer { display: none !important; }
     header { padding: 0 0 8px; border-bottom: 2px solid var(--text); }
     main { max-width: none; padding: 8px 0 0; gap: 10px; }
     .card { box-shadow: none; padding: 8px 10px; break-inside: avoid; }
@@ -149,7 +149,6 @@ footer a:hover { color: var(--accent); }
     tr { break-inside: avoid; }
     tbody tr:hover { background: none; }
     a.iplink { border-bottom: none; }
-    footer { padding: 8px 0 0; }
 }
 @media (max-width: 600px) {
     h1 { font-size: 1.4rem; }
@@ -232,9 +231,8 @@ footer a:hover { color: var(--accent); }
             <div class="k">Service workers</div><div class="v" id="envSw">—</div>
             <div class="k">Cookies sent to checkip</div><div class="v zero">none (requests use credentials: omit)</div>
             <div class="k">TLS certificate fingerprints</div>
-            <div class="v prose">Not visible to web pages: browsers do not expose the server certificate to JavaScript, so a page cannot tell
-                whether a proxy replaced it. Compare the fingerprints from this machine with those from a network you trust:
-<pre>for h in checkip.amazonaws.com checkip.global.api.aws; do echo | openssl s_client -connect $h:443 -servername $h 2>/dev/null | openssl x509 -noout -subject -issuer -fingerprint -sha256; done</pre></div>
+            <div class="v prose">Not available to web apps. Check by hand: open each checkip link above, click the padlock in the address bar,
+                view the certificate, and compare its SHA-256 fingerprint with the one you see on a network you trust.</div>
         </div>
         <div class="note">This page stores nothing: no cookies, no local storage, no service worker. Anything counted above was put there by you or a browser extension.</div>
     </section>
@@ -279,7 +277,7 @@ footer a:hover { color: var(--accent); }
 (() => {
 'use strict';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -578,7 +576,7 @@ function renderAgg() {
             `<span>sent <b>${lane.seq}</b></span><span>ok <b>${lane.ok}</b></span>` +
             `<span>timeout <b>${lane.timeouts}</b></span><span>error <b>${lane.errors}</b></span>` +
             `<span>loss <b>${loss.toFixed(2)}%</b></span><span>in flight <b>${lane.inflight}</b></span>` +
-            `<span>Σ sent <b>≈${fmtBytes(lane.sentBytes)}</b></span><span>Σ read <b>${fmtBytes(lane.readBytes)}</b></span>`;
+            `<span class="brk"></span><span>Σ sent <b>≈${fmtBytes(lane.sentBytes)}</b></span><span>Σ read <b>${fmtBytes(lane.readBytes)}</b></span>`;
         $('jit-' + lane.key).textContent = lane.jitter == null ? '—' : fmt(lane.jitter, 2) + ' ms';
         const r = lane.samples.rtt;
         $('jitm-' + lane.key).textContent = r.length > 1 ? `mean |ΔRTT| ${fmt(meanAbsDiff(r), 2)} ms` : ' ';
@@ -639,11 +637,10 @@ function preparePrint() {
     renderAgg();
     const now = new Date();
     const iso = now.toISOString();
-    const up = Math.floor((Date.now() - startedAt) / 1000);
     const where = location.protocol === 'file:' ? 'local copy (file://)' : location.host;
     $('printMeta').textContent =
-        `Report generated ${iso} · measuring since ${new Date(startedAt).toISOString()} (uptime ${Math.floor(up / 3600)}h ${pad(Math.floor(up / 60) % 60)}m ${pad(up % 60)}s)` +
-        ` · ${totalRequests} requests · ${paused ? 'paused' : 'polling'} · v${APP_VERSION} · ${where}`;
+        // Only what the rest of the report does not show: uptime, request counts and times are in the cards and the log.
+        `Report generated ${iso} · v${APP_VERSION} · ${paused ? 'paused' : 'polling'} · run from ${where}`;
     if (titleBeforePrint == null) titleBeforePrint = document.title;
     // The title becomes the default PDF file name.
     document.title = `kuki-report-${iso.replace(/[:.]/g, '-')}`;
