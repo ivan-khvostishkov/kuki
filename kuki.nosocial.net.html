@@ -154,6 +154,7 @@ a.donate { display: inline-block; margin-left: 6px; text-transform: none; letter
 a.donate:hover { background: var(--accent-hover); }
 footer a:hover { color: var(--accent); }
 .print-only { display: none; }
+tfoot.print-spacer { display: none; }
 #printLink { color: var(--accent); font-family: var(--mono); font-size: 0.95rem; font-weight: 600; text-decoration: none; margin-left: auto; text-align: right; }
 #printMeta { font-size: 0.85rem; color: var(--text-2); font-family: var(--mono); }
 @media print {
@@ -162,6 +163,12 @@ footer a:hover { color: var(--accent); }
     body { min-height: 0; display: block; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .print-only { display: block; }
     .header-actions, #help, footer { display: none !important; }
+    /* Repeated on every printed page, so each page shows which version and which report it belongs to. */
+    #printFoot { position: fixed; bottom: 0; left: 0; right: 0; text-align: right; font-family: var(--mono); font-size: 8px; color: var(--muted); background: #fff; padding-top: 2px; }
+    body { padding-bottom: 14px; }
+    /* A footer group repeats on every page the log spans: it keeps the rows clear of the page footer line. */
+    tfoot.print-spacer { display: table-footer-group; }
+    tfoot.print-spacer td { height: 16px; padding: 0; }
     header { padding: 0 0 8px; border-bottom: 2px solid var(--text); }
     main { max-width: none; padding: 8px 0 0; gap: 10px; }
     .card { box-shadow: none; padding: 6px 10px; break-inside: avoid; }
@@ -318,20 +325,22 @@ footer a:hover { color: var(--accent); }
             <table id="log">
                 <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>connect</th><th>request</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th><th>location</th></tr></thead>
                 <tbody></tbody>
+                <tfoot class="print-spacer"><tr><td colspan="15"></td></tr></tfoot>
             </table>
         </div>
     </section>
 </main>
 
+<div id="printFoot" class="print-only"></div>
 <div id="updateNote" class="update-note" hidden>A new version is ready. <a href="./">Reload</a> to use it (this restarts the measurements).</div>
-<footer>Kuki.Schmuki.Tisipuki:// <a href="https://nosocial.net" target="_blank" rel="noopener">@NoSocial.Net</a> · <a href="https://kuki.nosocial.net">kuki.nosocial.net</a> · Runs entirely in your browser, no data leaves it except the checkip and DNS lookups · <a href="https://github.com/sponsors/ivan-khvostishkov" target="_blank" rel="noopener noreferrer">Donate</a></footer>
+<footer>Kuki.Schmuki.Tisipuki:// <span id="footVersion"></span> <a href="https://nosocial.net" target="_blank" rel="noopener">@NoSocial.Net</a> · <a href="https://kuki.nosocial.net">kuki.nosocial.net</a> · Runs entirely in your browser, no data leaves it except the checkip and DNS lookups · <a href="https://github.com/sponsors/ivan-khvostishkov" target="_blank" rel="noopener noreferrer">Donate</a></footer>
 
 <script>
 (() => {
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.9.1';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -879,6 +888,7 @@ function preparePrint() {
     $('printMeta').textContent =
         // Only what the rest of the report does not show: uptime, request counts and times are in the cards and the log.
         `Generated ${iso} · ${paused ? 'Paused' : 'Polling'} · Run from ${where} · v${APP_VERSION}`;
+    $('printFoot').textContent = `Kuki.Schmuki.Tisipuki:// v${APP_VERSION} · Generated ${iso}`;
     if (titleBeforePrint == null) titleBeforePrint = document.title;
     // The title becomes the default PDF file name.
     document.title = `kuki-report-${iso.replace(/[:.]/g, '-')}`;
@@ -999,6 +1009,7 @@ renderEnv();
 setInterval(renderEnv, 5000);
 
 $('appVersion').textContent = 'v' + APP_VERSION;
+$('footVersion').textContent = 'v' + APP_VERSION;
 
 // ---------- offline app: service worker ----------
 // Installs the app shell in the browser's cache, so next time it opens without internet and starts measuring.
