@@ -64,6 +64,7 @@ button.icon { width: 32px; height: 32px; padding: 0; display: inline-flex; align
 button.ghost .ico { fill: none; }
 #pauseBtn .ico-play, #pauseBtn.paused .ico-pause { display: none; }
 #pinBtn.on { color: var(--accent); border-color: var(--accent); }
+#helpBtn[aria-expanded="true"], #helpBtn[aria-expanded="true"]:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
 #pinBtn.on circle { fill: #fff; }
 #pinBtn.on .ico { fill: var(--accent); }
 /* Heart: its outline blinks with every poll while running; pressed (sound on) it sits on red. */
@@ -384,7 +385,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.14.0';
+const APP_VERSION = '1.14.1';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
