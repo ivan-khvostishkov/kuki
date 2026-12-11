@@ -85,6 +85,8 @@ main { flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 20px; d
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
 .myip { font-family: var(--mono); font-size: clamp(1.4rem, 3.6vw, 2.4rem); font-weight: 700; word-break: break-all; line-height: 1.2; }
 .myip.pending { color: var(--muted); }
+a.hostlink { color: var(--accent); text-transform: none; letter-spacing: 0; font-family: var(--mono); text-decoration: none; }
+a.hostlink:hover { text-decoration: underline; }
 a.iplink { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--border); }
 a.iplink:hover { color: var(--accent); border-bottom-color: var(--accent); }
 .serverip { font-family: var(--mono); font-size: 0.95rem; color: var(--text-2); margin-top: 8px; word-break: break-all; }
@@ -204,13 +206,13 @@ footer a:hover { color: var(--accent); }
 
     <section class="grid2">
         <div class="card" id="card-v4">
-            <h2><span>IPv4 · checkip.amazonaws.com</span><span class="badge idle" data-role="fam">waiting</span></h2>
+            <h2><span>IPv4 · <a class="hostlink" href="https://checkip.amazonaws.com/" target="_blank" rel="noopener noreferrer" title="Open in a new tab, for example to check its certificate">https://checkip.amazonaws.com/</a></span><span class="badge idle" data-role="fam">waiting</span></h2>
             <div class="myip pending" data-role="myip">…</div>
             <div class="serverip" data-role="srv">server: resolving…</div>
             <div class="note" data-role="note"></div>
         </div>
         <div class="card" id="card-v6">
-            <h2><span>IPv6 · checkip.global.api.aws</span><span class="badge idle" data-role="fam">waiting</span></h2>
+            <h2><span>IPv6 · <a class="hostlink" href="https://checkip.global.api.aws/" target="_blank" rel="noopener noreferrer" title="Open in a new tab, for example to check its certificate">https://checkip.global.api.aws/</a></span><span class="badge idle" data-role="fam">waiting</span></h2>
             <div class="myip pending" data-role="myip">…</div>
             <div class="serverip" data-role="srv">server: resolving…</div>
             <div class="note" data-role="note"></div>
