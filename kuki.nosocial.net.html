@@ -146,6 +146,10 @@ tbody tr:hover { background: var(--surface-hover); }
 #log .s-to { color: var(--bad); }
 #log .s-err { color: var(--warn); }
 #log .pend { color: var(--muted); }
+#log tr.sep td { text-align: center; color: var(--muted); background: #f6f8fa; }
+.log-right { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.persist { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--text-2); }
+.persist input { margin: 0; accent-color: var(--accent); }
 #log .na, .na { color: var(--faint); }
 #help { display: none; }
 #help.open { display: block; }
@@ -170,6 +174,7 @@ tfoot.print-spacer { display: none; }
     html, body { background: #fff; }
     body { min-height: 0; display: block; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .print-only { display: block; }
+    .persist { display: none; }
     .header-actions, #help:not(.open), footer, #help a.donate { display: none !important; }
     /* An open "What is this" prints too, after the results, for readers of the report. */
     #help.open { order: 99; break-inside: auto; break-before: page; }
@@ -257,7 +262,9 @@ tfoot.print-spacer { display: none; }
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
         <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped.
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
-        <p><b>Cookies and storage.</b> This page stores nothing: no cookies, no local storage, no service worker. Anything the Browser card counts was put there by you or a browser extension. To look yourself:</p>
+        <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
+            Local storage stays empty unless you tick <b>persist</b> on the log: then the log is kept there under one key, <code>kuki.log</code>, and survives restarts; untick it to remove it.
+            Anything else the Browser card counts was put there by you or a browser extension. To look yourself:</p>
         <ul>
             <li><b>Chrome, Edge, Opera</b> (desktop and Android): the icon left of the address → Cookies and site data. On desktop also F12 (⌥⌘I on a Mac) → Application → Storage.</li>
             <li><b>Firefox</b>: the padlock left of the address → Clear cookies and site data… (lists what is stored). On desktop also F12 → Storage.</li>
@@ -334,7 +341,7 @@ tfoot.print-spacer { display: none; }
     </section>
 
     <section class="card" id="logCard">
-        <h2><span>Log (newest first)</span><span id="logCount">0&nbsp;requests</span></h2>
+        <h2><span>Log (newest first)</span><span class="log-right"><label class="persist" title="Keep the log in this browser's local storage, so it survives restarts"><input type="checkbox" id="persistBox">persist</label><span id="logCount">0&nbsp;requests</span></span></h2>
         <div class="scroll-x">
             <table id="log">
                 <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th><th>location</th><th>accuracy</th></tr></thead>
@@ -354,7 +361,7 @@ tfoot.print-spacer { display: none; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.11.0';
 {
     // Blink (Chrome, Edge, Opera on desktop and Android) and Gecko (Firefox outside iOS) repeat fixed elements per printed page.
     const ua = navigator.userAgent;
@@ -626,8 +633,13 @@ function addRow(lane, seq, when) {
     tr.append(cell(clock(when)), cell(lane.label, 'lane-' + lane.key), cell(String(seq)));
     for (let i = 0; i < 11; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
     logBody.prepend(tr);
-    $('logCount').textContent = `${totalRequests + 1}\u00a0requests`;
+    totalShown = totalRequests + 1;
+    renderLogCount();
     return tr;
+}
+let totalShown = 0;
+function renderLogCount() {
+    $('logCount').textContent = `${totalShown}\u00a0requests` + (logStore.on ? ` · ${logStore.status()}` : '');
 }
 function fillRow(tr, lane, rec) {
     const td = tr.children;
@@ -645,7 +657,101 @@ function fillRow(tr, lane, rec) {
     set(10, [fmtBytes(lane.readBytes), '']);
     set(11, [String(lane.inflight), '']);
     fillLocation(td[12], td[13]);
+    logStore.append(tr);
 }
+
+// ---------- persist: the log kept in local storage, so it survives restarts ----------
+// One key holds one JSON line per finished request (the cells as shown) and one per app start.
+// The key existing is what "persist" being on means; unticking it removes the key.
+const logStore = (() => {
+    const KEY = 'kuki.log';
+    const box = $('persistBox');
+    let ls = null;
+    try { ls = window.localStorage; } catch (e) { /* blocked: the box stays off */ }
+    let data = '', rows = 0, full = false;
+    const api = { on: false };
+
+    function write(line) {
+        if (full) return;
+        try { ls.setItem(KEY, data + line + '\n'); data += line + '\n'; }
+        catch (e) { full = true; }
+    }
+    function sepRow(text) {
+        const tr = document.createElement('tr');
+        tr.className = 'sep';
+        const td = cell(text);
+        td.colSpan = 14;
+        tr.append(td);
+        return tr;
+    }
+    function markStart() {
+        write(JSON.stringify({ s: new Date().toISOString(), v: APP_VERSION }));
+    }
+    api.status = () => full ? `${rows}\u00a0stored, storage full` : `${rows}\u00a0stored`;
+    api.append = (tr) => {
+        if (!api.on) return;
+        const cells = [...tr.children].map((td) => {
+            const a = td.querySelector('a');
+            return a ? [td.textContent, td.className, a.href] : [td.textContent, td.className];
+        });
+        write(JSON.stringify({ c: cells }));
+        if (!full) rows++;
+        renderLogCount();
+    };
+    // Rows from earlier runs go below this run's rows, newest first, each run headed by when it started.
+    function restore() {
+        const items = [];
+        for (const line of data.split('\n')) {
+            if (!line) continue;
+            try { items.push(JSON.parse(line)); } catch (e) { /* skip a damaged line */ }
+        }
+        const key = (it) => it.s || (it.c && it.c[0] && it.c[0][0]) || '';
+        items.sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+        // Group into runs (each begins at its start line), then show the newest run first, each headed by its start.
+        const runs = [];
+        for (const it of items) {
+            if (it.s || !runs.length) runs.push({ head: it.s ? it : null, rows: [] });
+            if (it.c) runs[runs.length - 1].rows.push(it);
+        }
+        const frag = document.createDocumentFragment();
+        for (const run of runs.reverse()) {
+            frag.append(sepRow(run.head ? `run started ${run.head.s} · v${run.head.v}` : 'earlier run'));
+            for (const it of run.rows.reverse()) {
+                const tr = document.createElement('tr');
+                for (const [text, cls, href] of it.c) {
+                    const td = cell(href ? '' : text, cls);
+                    if (href) td.append(Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer', textContent: text }));
+                    tr.append(td);
+                }
+                frag.append(tr);
+                rows++;
+            }
+        }
+        logBody.append(frag);
+    }
+    function start() {
+        api.on = true;
+        box.checked = true;
+        markStart();
+    }
+
+    if (!ls) { box.disabled = true; box.parentElement.title = 'Local storage is not available here'; return api; }
+    const saved = ls.getItem(KEY);
+    if (saved != null) { data = saved; restore(); start(); }
+    box.addEventListener('change', () => {
+        if (box.checked) { data = ''; rows = 0; full = false; start(); }
+        else if (confirm('Remove stored data?')) {
+            ls.removeItem(KEY);
+            data = ''; rows = 0; full = false;
+            api.on = false;
+            renderLogCount();
+        } else box.checked = true;
+        renderLogCount();
+        renderEnv();
+    });
+    return api;
+})();
+renderLogCount();
 
 // ---------- aggregates ----------
 function renderAgg() {
