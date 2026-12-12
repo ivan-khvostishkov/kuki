@@ -102,9 +102,9 @@ button {
     cursor: pointer;
     transition: background 0.2s, box-shadow 0.2s;
 }
-button:hover { background: var(--accent-hover); box-shadow: 0 0 12px var(--accent-glow); }
+@media (hover: hover) { button:hover { background: var(--accent-hover); box-shadow: 0 0 12px var(--accent-glow); } }
 button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
-button.ghost:hover { color: var(--accent); border-color: var(--accent); box-shadow: none; }
+@media (hover: hover) { button.ghost:hover { color: var(--accent); border-color: var(--accent); box-shadow: none; } }
 main { flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
 .card {
     background: var(--surface);
@@ -156,7 +156,7 @@ tbody tr:hover { background: var(--surface-hover); }
 .log-tools { display: inline-flex; align-items: center; gap: 8px; }
 #persistStatus:not(:empty)::before { content: '· '; }
 .iconbtn { width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; box-shadow: none; position: relative; transition: background 0.2s, color 0.2s, border-color 0.2s; }
-.iconbtn:hover { color: var(--accent); border-color: var(--accent); background: transparent; box-shadow: none; }
+@media (hover: hover) { .iconbtn:hover { color: var(--accent); border-color: var(--accent); background: transparent; box-shadow: none; } }
 .iconbtn .ico { width: 18px; height: 18px; fill: none; }
 .iconbtn.on, .iconbtn.on:hover { color: var(--accent); border-color: var(--accent); background: #eff6ff; }
 .iconbtn:focus-within { outline: 2px solid var(--accent-glow); outline-offset: 1px; }
@@ -274,7 +274,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
             Open it in any browser and print it; to get a PDF, choose "Save as PDF" as the printer. In the app added to an iPhone home screen, which cannot download or print, the button opens the share sheet instead.
             A long run means a long log, so pause first or print just the first pages if you only need the summary.</p>
         <p>Browsers slow timers in background tabs, so keep this tab visible for 1-second spacing; the send-interval figures show when that went wrong.</p>
-        <p><b>Heartbeat</b> (heart button, off by default). The heart's outline blinks with every poll, sound or not, so you can see the page is measuring. Pressed, it turns red and sounds like a bedside monitor: a short beep with every second's requests, and a flat line, one steady tone, from the moment a request fails or times out, or the page stops measuring, until the connection is back,
+        <p><b>Heartbeat</b> (heart button, off by default). The heart's outline blinks whenever an answer comes back, sound or not, so you can see the connection is alive. Pressed, it turns red and sounds like a patient monitor: a short high beep whenever an answer comes back (once a second while all is well), a fast alarm while requests time out (struggling, maybe not dead), and a flat line while they fail outright (no network at all, for example in airplane mode). The alarm also sounds if the page stops measuring. Both last until every lane answers again,
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
             with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
@@ -391,7 +391,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.18.0';
+const APP_VERSION = '1.19.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -623,7 +623,7 @@ async function probe(lane) {
     lane.prevRtt = rec.rtt;
 
     if (rec.outcome === 'ok' && rec.ip) updateIp(lane, rec.ip);
-    if (rec.outcome === 'ok') heartbeat.ok(lane.key); else heartbeat.miss(lane.key);
+    heartbeat.result(lane.key, rec.outcome === 'ok' ? 'ok' : rec.outcome === 'err' && rec.status == null ? 'dead' : 'slow', seq);
     fillRow(row, lane, rec);
     aggDirty = true;
 }
@@ -810,6 +810,7 @@ $('clearLog').addEventListener('click', () => {
     startedAt = Date.now();
     logBody.textContent = '';
     logStore.reset();
+    heartbeat.idle(); // numbering starts again
     renderLogCount();
     aggDirty = true;
     renderAgg();
@@ -864,15 +865,20 @@ function meanAbsDiff(a) {
 //    keep running with the screen locked (the same way a video keeps playing), so the page, its timers and
 //    the measurements go on in a pocket.
 //  - The sounds go into one Web Audio channel that also stays open, scheduled on its own clock, and sound like
-//    a bedside monitor: a short beep with every tick's requests, and a flat line, one steady tone at the same
-//    pitch, from the moment a request fails or times out until every lane answers again.
-//  - Each tick also schedules a flat line 2.5 s ahead and cancels the previous one. If the page is ever
+//    a TV patient monitor (pitches measured from one): a short high beep when a response comes back, a fast
+//    alarm while requests time out (struggling, maybe not dead), and a flat line while they fail outright
+//    (the network is gone). Alarm and flat line last until every lane answers again.
+//  - Each tick also schedules the alarm 2.5 s ahead and cancels the previous one. If the page is ever
 //    frozen, no tick cancels it, and the audio system plays it by itself: a stalled measurement is heard.
 const heartbeat = (() => {
     const WATCHDOG_S = 2.5;
-    const PITCH = 1000; // Hz: the beep and the flat line of a patient monitor
-    let ctx = null, master = null, el = null, url = null, keepAlive = null, watchdog = null, flat = null;
-    const down = new Set(); // lanes whose latest request failed
+    const BEEP_HZ = 3469, BEEP_S = 0.075;                 // pulse beep
+    const ALARM_HZ = 2620, ALARM_PERIOD = 0.24;                // fast alarm: about 4 beeps a second
+    const FLAT_HZ = 697;                                       // flat line
+    let ctx = null, master = null, el = null, url = null, keepAlive = null, watchdog = null;
+    let cont = null, contMode = 'ok'; // the alarm or flat line now sounding
+    const lanes = new Map();          // lane -> 'ok' | 'slow' (timed out, HTTP error) | 'dead' (request failed)
+    let lastBeat = 0;                 // one beep per tick, for whichever lane answers first
     const btn = $('heartBtn');
 
     // One second of near silence (a faint low hum, so the output is never "idle"), as a WAV for the <audio> loop.
@@ -887,37 +893,75 @@ const heartbeat = (() => {
         for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(60 * Math.sin(2 * Math.PI * 100 * i / RATE)), true); // 100 Hz: whole cycles per loop, no click
         return new Blob([buf], { type: 'audio/wav' });
     }
-    function beep(at) { // a monitor's pulse beep: pure tone, soft edges, about a tenth of a second
+    function beep(at) { // a monitor's pulse beep: short, high, soft edges
         const o = ctx.createOscillator(), g = ctx.createGain();
-        o.frequency.value = PITCH;
+        o.frequency.value = BEEP_HZ;
         g.gain.value = 0;
         g.gain.setValueAtTime(0, at);
-        g.gain.linearRampToValueAtTime(0.32, at + 0.008);
-        g.gain.setValueAtTime(0.32, at + 0.085);
-        g.gain.linearRampToValueAtTime(0, at + 0.1);
+        g.gain.linearRampToValueAtTime(0.22, at + 0.005);
+        g.gain.setValueAtTime(0.22, at + BEEP_S - 0.01);
+        g.gain.linearRampToValueAtTime(0, at + BEEP_S);
         o.connect(g).connect(master);
         o.start(at);
-        o.stop(at + 0.12);
+        o.stop(at + BEEP_S + 0.02);
     }
-    function flatLine(at) { // the steady tone of no pulse: it plays until it is ended
+    // Continuous sounds play until end(): the flat line, and the alarm (a tone switched on and off by a
+    // slow square wave, so one node keeps beeping on the audio clock with no timers).
+    function flatLine(at) {
         const o = ctx.createOscillator(), g = ctx.createGain();
-        o.frequency.value = PITCH;
+        o.frequency.value = FLAT_HZ;
         g.gain.value = 0;
         g.gain.setValueAtTime(0, at);
-        g.gain.linearRampToValueAtTime(0.28, at + 0.015);
+        g.gain.linearRampToValueAtTime(0.3, at + 0.015);
         o.connect(g).connect(master);
         o.start(at);
-        return { o, g };
+        return { o, g, more: [] };
+    }
+    function alarm(at) {
+        const o = ctx.createOscillator(), g = ctx.createGain(), out = ctx.createGain();
+        o.frequency.value = ALARM_HZ;
+        g.gain.value = 0;                     // driven by the gate below: 0 or 0.2
+        const lfo = ctx.createOscillator(), gate = ctx.createWaveShaper(), smooth = ctx.createBiquadFilter();
+        lfo.type = 'square';
+        lfo.frequency.value = 1 / ALARM_PERIOD;
+        // the square wave's upper half opens the tone (0.2), the lower half silences it (0): on half of each
+        // period, softened so the edges do not click
+        gate.curve = new Float32Array([0, 0, 0, 0.2, 0.2]);
+        smooth.type = 'lowpass';
+        smooth.frequency.value = 150;
+        lfo.connect(gate).connect(smooth).connect(g.gain);
+        out.gain.value = 0;
+        out.gain.setValueAtTime(0, at);
+        out.gain.linearRampToValueAtTime(1, at + 0.01);
+        o.connect(g).connect(out).connect(master);
+        for (const n of [o, lfo]) n.start(at);
+        return { o, g: out, more: [lfo] };
     }
     function end(line) { // fades out in a few milliseconds (no click); one not yet started never sounds
         if (!line || !ctx) return;
         const now = ctx.currentTime;
         line.g.gain.cancelScheduledValues(now);
         line.g.gain.setTargetAtTime(0, now, 0.008);
-        try { line.o.stop(now + 0.06); } catch (e) { /* already stopped */ }
+        for (const n of [line.o, ...line.more]) { try { n.stop(now + 0.06); } catch (e) { /* already stopped */ } }
     }
     function cancelWatchdog() { end(watchdog); watchdog = null; }
-    function flatOff() { end(flat); flat = null; }
+    function mode() { // the worst lane decides: any failed request is a flat line, any timeout an alarm
+        const v = [...lanes.values()].map((l) => l.outcome);
+        return v.includes('dead') ? 'flat' : v.includes('slow') ? 'alarm' : 'ok';
+    }
+    function applyMode() {
+        const m = mode();
+        if (!ctx) { contMode = m; return; }
+        if (m === contMode && (cont || m === 'ok')) return;
+        end(cont); cont = null; contMode = m;
+        const t = ctx.currentTime + 0.02;
+        if (m === 'flat') cont = flatLine(t);
+        else if (m === 'alarm') cont = alarm(t);
+    }
+    function blink() {
+        btn.classList.add('beat');
+        setTimeout(() => btn.classList.remove('beat'), 200);
+    }
     function wake() { // phones suspend audio on interruptions (calls, other apps); pick it up again
         if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
         if (el && el.paused) el.play().catch(() => {});
@@ -964,9 +1008,8 @@ const heartbeat = (() => {
         return true;
     }
     function stop() {
-        if (ctx) { cancelWatchdog(); flatOff(); ctx.close().catch(() => {}); }
-        ctx = null; master = null; keepAlive = null; watchdog = null; flat = null;
-        down.clear();
+        if (ctx) { cancelWatchdog(); end(cont); ctx.close().catch(() => {}); }
+        ctx = null; master = null; keepAlive = null; watchdog = null; cont = null; contMode = 'ok';
         if (el) { el.pause(); el.removeAttribute('src'); el.load(); el.remove(); el = null; }
         if (url) { URL.revokeObjectURL(url); url = null; }
         if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'none'; navigator.mediaSession.metadata = null; } catch (e) { /* ignore */ } }
@@ -983,25 +1026,25 @@ const heartbeat = (() => {
     window.addEventListener('pageshow', wake);
 
     return {
-        beat() {
-            btn.classList.add('beat');
-            setTimeout(() => btn.classList.remove('beat'), 200);
+        tick() { // a tick went out: re-arm the watchdog
             if (!ctx) return;
             wake();
-            const t = ctx.currentTime + 0.02;
-            if (!flat) beep(t); // no beeps over a flat line
             cancelWatchdog();
-            watchdog = flatLine(t + WATCHDOG_S);
+            watchdog = alarm(ctx.currentTime + WATCHDOG_S);
         },
-        miss(lane) { // a request failed or timed out: flat line until every lane answers again
-            down.add(lane);
-            if (ctx && !flat) flat = flatLine(ctx.currentTime + 0.02);
+        // A request came back. Fine: a beep (once per tick) unless another lane is still down.
+        // Timed out or HTTP error: alarm. Failed outright: flat line.
+        result(lane, outcome, seq) {
+            const prev = lanes.get(lane);
+            if (prev && prev.seq > seq) return; // a late answer to an older request: the newer one decides
+            lanes.set(lane, { outcome, seq });
+            applyMode();
+            if (outcome !== 'ok' || contMode !== 'ok' || seq <= lastBeat) return;
+            lastBeat = seq;
+            blink();
+            if (ctx) { wake(); beep(ctx.currentTime + 0.01); }
         },
-        ok(lane) {
-            down.delete(lane);
-            if (!down.size) flatOff();
-        },
-        idle() { cancelWatchdog(); flatOff(); down.clear(); }, // paused on purpose: no ticks, no alarm
+        idle() { cancelWatchdog(); lanes.clear(); lastBeat = 0; applyMode(); }, // paused on purpose: no ticks, no alarm
     };
 })();
 
@@ -1065,7 +1108,7 @@ function tick() {
     lastSendAt = now;
     probe(LANES.v4);
     probe(LANES.v6);
-    heartbeat.beat();
+    heartbeat.tick();
     tickNo++;
     let next = anchor + tickNo * INTERVAL_MS;
     if (next < now) { // fell behind (e.g. throttled tab): skip missed slots instead of bursting
