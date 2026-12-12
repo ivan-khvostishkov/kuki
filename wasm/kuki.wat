@@ -6,6 +6,8 @@
 ;;
 ;;     wasm -d kuki.wat -o kuki.wasm
 ;;
+;; The build (.github/workflows/dist.yml) does exactly this on every push; kuki.wasm is not kept in the repository.
+;;
 ;; WebAssembly cannot reach the network, the clock or the page by itself, so index.html gives it five
 ;; small host functions for exactly that, and nothing more: the clock (now, epoch), setting a part of the
 ;; page (html), adding a log row (row) and sending one request (probe). Everything else happens in here.

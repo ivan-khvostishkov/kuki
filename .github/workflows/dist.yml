@@ -2,7 +2,10 @@ name: dist
 
 # Assembles the deployable site into dist/ and uploads it as an artifact.
 #
-# It only packs files as they are in the repository; it generates nothing.
+# It packs files as they are in the repository, with one exception: the
+# WebAssembly version's wasm/kuki.wat is assembled here into kuki.wasm, with
+# the WebAssembly reference interpreter (github.com/WebAssembly/spec, written
+# in OCaml), built from a pinned commit. The .wasm is never committed.
 # The page lives in the repository as kuki.nosocial.net.html (a name that says
 # what it is when opened from disk). In dist/ it becomes index.html, the file
 # Amplify serves for "/", and stays available under its own name too.
@@ -62,6 +65,27 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Kuki.Schmuki.Tisipuki:// v$version" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Build the WebAssembly reference interpreter
+        env:
+          SPEC_COMMIT: c92c47aa986f7e88a1bf355a17aaeeaa401f23ca
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ocaml-nox ocaml-dune menhir libmenhir-ocaml-dev
+          git init -q "$RUNNER_TEMP/spec"
+          cd "$RUNNER_TEMP/spec"
+          git fetch -q --depth 1 https://github.com/WebAssembly/spec "$SPEC_COMMIT"
+          git checkout -q FETCH_HEAD
+          make -C interpreter
+          echo "$RUNNER_TEMP/spec/interpreter" >> "$GITHUB_PATH"
+
+      - name: Assemble wasm/kuki.wat
+        run: |
+          set -euo pipefail
+          mkdir -p dist/wasm
+          wasm -d wasm/kuki.wat -o dist/wasm/kuki.wasm
+          ls -l dist/wasm/kuki.wasm
+
       - name: Assemble dist/
         run: |
           set -euo pipefail
@@ -71,8 +95,7 @@ jobs:
           cp sw.js manifest.webmanifest dist/
           cp -r icons dist/
           cp deploy/customHttp.yml dist/
-          mkdir -p dist/wasm
-          cp wasm/index.html wasm/kuki.wasm wasm/kuki.wat dist/wasm/
+          cp wasm/index.html wasm/kuki.wat dist/wasm/
 
       - name: Verify bundle
         run: |
@@ -89,7 +112,7 @@ jobs:
             echo "::error file=sw.js::APP_VERSION $sw_version in sw.js differs from ${{ steps.version.outputs.version }} in kuki.nosocial.net.html"
             exit 1
           fi
-          # The WebAssembly version is committed assembled; it must carry the same version.
+          # The WebAssembly version must carry the same version.
           if ! grep -q "WebAssembly v${{ steps.version.outputs.version }}" wasm/kuki.wat; then
             echo "::error file=wasm/kuki.wat::kuki.wat does not say WebAssembly v${{ steps.version.outputs.version }}"
             exit 1
