@@ -5,7 +5,7 @@
 // cache, so a new version replaces the old cache. Freshness does not depend on it, though: every time
 // the app opens from the cache, its files are also fetched in the background, and when they changed,
 // the cache is updated and the open page offers a reload.
-const APP_VERSION = '1.19.0';
+const APP_VERSION = '1.20.0';
 const CACHE = `kuki-${APP_VERSION}`;
 const SHELL = [
     './',
@@ -51,8 +51,12 @@ async function refresh(cache, key, cached) {
 self.addEventListener('fetch', (event) => {
     const req = event.request;
     if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-    // Any page of the app (with or without a query string) is the app itself.
-    const key = req.mode === 'navigate' ? './' : new URL(req.url).pathname;
+    // The app's page (with or without a query string) is the app itself. Other pages, like the
+    // WebAssembly version under /wasm/, are left to the network.
+    const path = new URL(req.url).pathname;
+    const app = /\/(index\.html|kuki\.nosocial\.net\.html)?$/.test(path) && !path.startsWith('/wasm');
+    if (req.mode === 'navigate' && !app) return;
+    const key = req.mode === 'navigate' ? './' : path;
     event.respondWith((async () => {
         const cache = await caches.open(CACHE);
         const cached = await cache.match(key, { ignoreSearch: true });

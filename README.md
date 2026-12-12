@@ -56,4 +56,8 @@ Look at what is piled on top of it instead:
 The web should not have been built like this in the first place. This tool goes the other way: one small file with no dependencies,
 no cookies, no storage, no trackers and no build step. It runs straight from disk, just as well as from a server.
 
-These legacy dinosaur technologies must not stand in the way of the user experience anymore.
+These legacy dinosaur technologies must not stand in the way of the user experience anymore. So the same tool also exists
+in WebAssembly: [kuki.nosocial.net/wasm](https://kuki.nosocial.net/wasm/), one hand-written source file,
+[`wasm/kuki.wat`](wasm/kuki.wat), assembled with nothing but the
+[WebAssembly reference interpreter](https://github.com/WebAssembly/spec). JavaScript is left with only what
+WebAssembly still cannot do by itself: read the clock, send a request and touch the page.

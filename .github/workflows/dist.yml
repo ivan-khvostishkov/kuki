@@ -71,11 +71,13 @@ jobs:
           cp sw.js manifest.webmanifest dist/
           cp -r icons dist/
           cp deploy/customHttp.yml dist/
+          mkdir -p dist/wasm
+          cp wasm/index.html wasm/kuki.wasm wasm/kuki.wat dist/wasm/
 
       - name: Verify bundle
         run: |
           set -euo pipefail
-          for f in index.html kuki.nosocial.net.html sw.js manifest.webmanifest icons/icon.svg icons/icon-180.png icons/icon-192.png icons/icon-512.png customHttp.yml; do
+          for f in index.html kuki.nosocial.net.html sw.js manifest.webmanifest icons/icon.svg icons/icon-180.png icons/icon-192.png icons/icon-512.png customHttp.yml wasm/index.html wasm/kuki.wasm wasm/kuki.wat; do
             if [ ! -s "dist/$f" ]; then
               echo "::error::dist/$f is missing or empty"
               exit 1
@@ -87,7 +89,16 @@ jobs:
             echo "::error file=sw.js::APP_VERSION $sw_version in sw.js differs from ${{ steps.version.outputs.version }} in kuki.nosocial.net.html"
             exit 1
           fi
-          ls -lh dist
+          # The WebAssembly version is committed assembled; it must carry the same version.
+          if ! grep -q "WebAssembly v${{ steps.version.outputs.version }}" wasm/kuki.wat; then
+            echo "::error file=wasm/kuki.wat::kuki.wat does not say WebAssembly v${{ steps.version.outputs.version }}"
+            exit 1
+          fi
+          if [ "$(head -c 4 dist/wasm/kuki.wasm | od -An -tx1 | tr -d ' ')" != "0061736d" ]; then
+            echo "::error file=wasm/kuki.wasm::kuki.wasm is not a WebAssembly module"
+            exit 1
+          fi
+          ls -lh dist dist/wasm
           {
             echo
             echo '### Bundle contents'

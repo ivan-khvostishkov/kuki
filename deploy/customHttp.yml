@@ -30,3 +30,9 @@ customHeaders:
     headers:
       - key: 'Content-Type'
         value: 'application/manifest+json'
+
+  # The WebAssembly version's module.
+  - pattern: '**/*.wasm'
+    headers:
+      - key: 'Content-Type'
+        value: 'application/wasm'

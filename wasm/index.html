@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kuki.Schmuki.Tisipuki:// @NoSocial.Net · WebAssembly</title>
+<link rel="icon" href="../icons/icon-192.png">
+</head>
+<body>
+<noscript>WebAssembly runs only with JavaScript enabled.</noscript>
+<script>
+// The app is kuki.wasm, assembled from kuki.wat. WebAssembly cannot reach the clock, the network or the
+// page by itself; these five host functions are all it gets. Nothing else happens here.
+(async () => {
+  const HOSTS = ['checkip.global.api.aws', 'checkip.amazonaws.com'];   // lane 0: IPv6, lane 1: IPv4
+  const dec = new TextDecoder(), enc = new TextEncoder();
+  let k, mem = () => new Uint8Array(k.memory.buffer);
+  const str = (p, n) => dec.decode(mem().subarray(p, p + n));
+  const cstr = p => { const m = mem(); let e = p; while (m[e]) e++; return dec.decode(m.subarray(p, e)); };
+  const el = id => id ? document.getElementById(id) : document.body;
+
+  const sentBytes = url => {   // the request as HTTP/1.1 would put it on the wire, as in the JavaScript version
+    const u = new URL(url);
+    return enc.encode(`GET ${u.pathname}${u.search} HTTP/1.1\r\nHost: ${u.host}\r\nOrigin: ${location.origin}\r\n` +
+      `User-Agent: ${navigator.userAgent}\r\nAccept: */*\r\nAccept-Language: ${navigator.language}\r\n` +
+      `Cache-Control: no-cache\r\nPragma: no-cache\r\nSec-Fetch-Mode: cors\r\nSec-Fetch-Site: cross-site\r\n` +
+      `Sec-Fetch-Dest: empty\r\nConnection: keep-alive\r\n\r\n`).length;
+  };
+
+  const host = {
+    now: () => performance.now(),
+    epoch: () => Date.now(),
+    html: (id, p, n) => { el(cstr(id)).innerHTML = str(p, n); },
+    row: (id, p, n) => {
+      const tr = document.createElement('tr');
+      tr.id = cstr(id);
+      tr.innerHTML = str(p, n);
+      const body = el('logb');
+      body.prepend(tr);
+      while (body.rows.length > 2000) body.lastElementChild.remove();
+    },
+    probe: async (lane, seq) => {
+      const url = `https://${HOSTS[lane]}/?kst=${Date.now().toString(36)}-${seq}`;
+      const ctl = new AbortController(), t0 = performance.now();
+      let timer = setTimeout(() => ctl.abort(), 2000), outcome = 0, status = 0, resp = -1, rtt = -1, body = new Uint8Array(0);
+      try {
+        const r = await fetch(url, { cache: 'no-store', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal });
+        resp = performance.now() - t0;
+        clearTimeout(timer); timer = setTimeout(() => ctl.abort(), 2000);
+        status = r.status;
+        body = new Uint8Array(await r.arrayBuffer());
+        rtt = performance.now() - t0;
+        if (!r.ok) outcome = 2;
+      } catch (e) {
+        outcome = e.name === 'AbortError' ? 1 : 2;
+      }
+      clearTimeout(timer);
+      const n = Math.min(body.length, 64);
+      mem().set(body.subarray(0, n), k.inbuf.value);
+      k.result(lane, seq, status, outcome, resp, rtt, sentBytes(url), body.length, n);
+    },
+  };
+
+  const bytes = await (await fetch('kuki.wasm', { cache: 'no-cache' })).arrayBuffer();
+  ({ instance: { exports: k } } = await WebAssembly.instantiate(bytes, { host }));
+  k.init();
+  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) k.act(+b.dataset.act); });
+  const loop = () => setTimeout(loop, k.tick());
+  loop();
+})().catch(e => { document.body.textContent = 'This browser could not start the WebAssembly app: ' + e.message; });
+</script>
+</body>
+</html>
