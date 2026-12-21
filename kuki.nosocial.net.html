@@ -200,6 +200,8 @@ html.paged thead { display: table-header-group; }
 html.paged tr, html.paged .card { break-inside: avoid; page-break-inside: avoid; }
 html.paged #logCard { break-inside: auto; page-break-inside: auto; break-before: page; page-break-before: always; }
 html.paged #help.open { break-before: page; page-break-before: always; }
+/* Page 1: the measurements. Page 2 (the back, in duplex): the browser, on its own. Page 3 on: the log. */
+html.paged #card-env { break-before: page; page-break-before: always; }
 html.paged .serverip { overflow-wrap: anywhere; }
 @media print {
     @page { size: A4 landscape; margin: 10mm; }
@@ -211,7 +213,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
     .header-actions, #help:not(.open), footer, #help a.donate { display: none !important; }
     /* An open "What is this" prints too, after the results, for readers of the report. */
     #help.open { order: 99; break-inside: auto; break-before: page; }
-    /* The log always starts on page 2: the summary cards fill page 1, the log follows on its own. */
+    /* The log starts on a new page (page 3: the measurements fill page 1, the Browser card page 2). */
     #logCard { break-before: page; }
     #printFoot { text-align: right; font-family: var(--mono); font-size: 8px; color: var(--muted); background: #fff; padding-top: 6px; }
     /* Chromium and Firefox repeat a fixed element at the bottom of every printed page; Safari (and every iOS browser)
@@ -340,21 +342,6 @@ html.paged .serverip { overflow-wrap: anywhere; }
     </section>
 
 
-    <section class="card hidden" id="card-env">
-        <h2><span>Browser · what this page can see about itself</span><span class="badge idle" id="envBadge">checking…</span></h2>
-        <div class="envgrid">
-            <div class="k">User-Agent (sent with every request)</div><div class="v" id="envUa">—</div>
-            <div class="k">Client hints (Sec-CH-UA)</div><div class="v" id="envCh">—</div>
-            <div class="k">Cookies, this site</div><div class="v" id="envCookies">—</div>
-            <div class="k">Local storage</div><div class="v" id="envLocal">—</div>
-            <div class="k">Session storage</div><div class="v" id="envSession">—</div>
-            <div class="k">Other site data (IndexedDB, Cache API)</div><div class="v" id="envQuota">—</div>
-            <div class="k">Service workers</div><div class="v" id="envSw">—</div>
-            <div class="k">Cookies sent to checkip</div><div class="v zero">none (requests use credentials: omit)</div>
-            <div class="k">TLS certificate serial number</div><div class="v" id="envCerts">—</div>
-        </div>
-    </section>
-
     <section class="card">
         <h2><span>Timing</span><span id="elapsed"></span></h2>
         <div class="jitter">
@@ -378,13 +365,28 @@ html.paged .serverip { overflow-wrap: anywhere; }
         </div>
     </section>
 
+    <section class="card hidden" id="card-env">
+        <h2><span>Browser · what this page can see about itself</span><span class="badge idle" id="envBadge">checking…</span></h2>
+        <div class="envgrid">
+            <div class="k">User-Agent (sent with every request)</div><div class="v" id="envUa">—</div>
+            <div class="k">Client hints (Sec-CH-UA)</div><div class="v" id="envCh">—</div>
+            <div class="k">Cookies, this site</div><div class="v" id="envCookies">—</div>
+            <div class="k">Local storage</div><div class="v" id="envLocal">—</div>
+            <div class="k">Session storage</div><div class="v" id="envSession">—</div>
+            <div class="k">Other site data (IndexedDB, Cache API)</div><div class="v" id="envQuota">—</div>
+            <div class="k">Service workers</div><div class="v" id="envSw">—</div>
+            <div class="k">Cookies sent to checkip</div><div class="v zero">none (requests use credentials: omit)</div>
+            <div class="k">TLS certificate serial number</div><div class="v" id="envCerts">—</div>
+        </div>
+    </section>
+
     <section class="card" id="logCard">
         <h2><span>Log (newest first)</span><span class="log-tools"><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
         <div class="scroll-x">
             <table id="log">
                 <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>Σ sent KiB</th><th>Σ read KiB</th><th>queue</th><th>lat°, lon°</th><th>age s</th><th>Δ m</th></tr></thead>
                 <tbody></tbody>
-                <tfoot class="print-spacer"><tr><td colspan="14"></td></tr></tfoot>
+                <tfoot class="print-spacer"><tr><td colspan="15"></td></tr></tfoot>
             </table>
         </div>
     </section>
@@ -409,7 +411,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.27.0';
+const APP_VERSION = '1.28.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
