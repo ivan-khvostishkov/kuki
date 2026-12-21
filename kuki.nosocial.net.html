@@ -67,9 +67,8 @@ button.ghost .ico { fill: none; }
 #helpBtn[aria-expanded="true"], #helpBtn[aria-expanded="true"]:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
 #pinBtn.on circle { fill: #fff; }
 #envBtn.on, #envBtn.on:hover { color: var(--accent); border-color: var(--accent); background: #eff6ff; }
-/* Hidden on screen only: a report always carries the Browser card. */
+/* Like the help: a report or printout carries the Browser card only if it is shown. */
 #card-env.hidden { display: none; }
-@media print { #card-env.hidden { display: block; } }
 #pinBtn.on .ico { fill: var(--accent); }
 /* Heart: its outline blinks with every poll while running; pressed (sound on) it sits on red. */
 #heartBtn .ico { transition: stroke 0.2s ease-out; }
@@ -200,7 +199,7 @@ html.paged thead { display: table-header-group; }
 html.paged tr, html.paged .card { break-inside: avoid; page-break-inside: avoid; }
 html.paged #logCard { break-inside: auto; page-break-inside: auto; break-before: page; page-break-before: always; }
 html.paged #help.open { break-before: page; page-break-before: always; }
-/* Page 1: the measurements. Page 2 (the back, in duplex): the browser, on its own. Page 3 on: the log. */
+/* Page 1: the measurements. Page 2 (the back, in duplex): the browser, on its own, if shown. Then the log. */
 html.paged #card-env { break-before: page; page-break-before: always; }
 html.paged .serverip { overflow-wrap: anywhere; }
 @media print {
@@ -213,7 +212,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
     .header-actions, #help:not(.open), footer, #help a.donate { display: none !important; }
     /* An open "What is this" prints too, after the results, for readers of the report. */
     #help.open { order: 99; break-inside: auto; break-before: page; }
-    /* The log starts on a new page (page 3: the measurements fill page 1, the Browser card page 2). */
+    /* The log starts on a new page: page 3 with the Browser card shown (page 2), else page 2. */
     #logCard { break-before: page; }
     #printFoot { text-align: right; font-family: var(--mono); font-size: 8px; color: var(--muted); background: #fff; padding-top: 6px; }
     /* Chromium and Firefox repeat a fixed element at the bottom of every printed page; Safari (and every iOS browser)
@@ -300,7 +299,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
         <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. The age (s) links to the local time and time zone there, and the send time to a time zone converter set to that moment, both on timeanddate.com.
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
-        <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Reports always include it.</p>
+        <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
             Local storage stays empty unless you turn on <b>persist</b> (the storage button): then the log is kept there under one key, <code>kuki.log</code>, and survives restarts; turn it off to remove it. The bin button next to it clears the log and all metrics.
             Anything else the Browser card counts was put there by you or a browser extension. To look yourself:</p>
@@ -411,7 +410,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.30.0';
+const APP_VERSION = '1.31.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1247,9 +1246,8 @@ function reportFile() {
     preparePrint();
     const doc = document.documentElement.cloneNode(true);
     doc.classList.add('snapshot');
-    doc.querySelector('#card-env').classList.remove('hidden');
     doc.classList.remove('foot-repeat');
-    doc.querySelectorAll('script:not(#footDetect), link[rel=manifest], link[rel=apple-touch-icon], #updateNote, .header-actions, footer, .iconbtn, #help:not(.open)')
+    doc.querySelectorAll('script:not(#footDetect), link[rel=manifest], link[rel=apple-touch-icon], #updateNote, .header-actions, footer, .iconbtn, #help:not(.open), #card-env.hidden')
         .forEach((el) => el.remove());
     const name = `${document.title}.html`;
     afterPrint();
