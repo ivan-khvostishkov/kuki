@@ -411,7 +411,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.29.0';
+const APP_VERSION = '1.30.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1227,9 +1227,9 @@ function preparePrint() {
     const iso = now.toISOString();
     const where = location.protocol === 'file:' ? 'local copy (file://)' : location.host;
     // Only what the rest of the report does not show: uptime, request counts and times are in the cards and the log.
-    // The tool's own address goes last.
-    $('printMeta').textContent = `Generated ${iso} · ${paused ? 'Paused' : 'Polling'} · Run from ${where} · v${APP_VERSION} · `;
-    $('printMeta').append(Object.assign(document.createElement('a'), { href: 'https://kuki.nosocial.net/', textContent: 'https://kuki.nosocial.net/' }));
+    // Then the tool's own address, and its version last.
+    $('printMeta').textContent = `Generated ${iso} · ${paused ? 'Paused' : 'Polling'} · Run from ${where} · `;
+    $('printMeta').append(Object.assign(document.createElement('a'), { href: 'https://kuki.nosocial.net/', textContent: 'https://kuki.nosocial.net/' }), ` · v${APP_VERSION}`);
     $('printFoot').textContent = `Kuki.Schmuki.Tisipuki:// v${APP_VERSION} · Generated ${iso.slice(0, 10)}`;
     document.documentElement.classList.add('paged');
     if (titleBeforePrint == null) titleBeforePrint = document.title;
