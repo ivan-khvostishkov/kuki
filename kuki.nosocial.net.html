@@ -186,8 +186,24 @@ html.snapshot .print-only { display: block; }
 html.snapshot #help.open { order: 99; }
 html.snapshot .subtitle.ver, html.snapshot #help a.donate { display: none; }
 html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 20px 20px; }
+/* Paged output (a downloaded report, a printout): whatever the page width, A4 portrait or a phone, every table
+   fits it, shrinking down to 6.5px and then wrapping its long cells, and pages break between sections. This does not
+   rely on print styles: apps that turn the report into a PDF (Acrobat, for one) lay it out with screen styles. */
+html.paged .scroll-x { overflow: visible; container-type: inline-size; }
+html.paged table { --fit: 31; font-size: clamp(6.5px, calc(100cqw / var(--fit)), 0.82rem); }
+html.paged #log { --fit: 84; }
+html.paged th, html.paged td { padding: 0.15em 0.4em; }
+html.paged th { position: static; white-space: normal; vertical-align: bottom; }
+html.paged #log td:nth-child(4) { white-space: normal; overflow-wrap: anywhere; } /* a long IPv6 address takes two lines */
+html.paged #log td:first-child { white-space: normal; } /* the time goes under the date, if it must */
+html.paged thead { display: table-header-group; }
+html.paged tr, html.paged .card { break-inside: avoid; page-break-inside: avoid; }
+html.paged #logCard { break-inside: auto; page-break-inside: auto; break-before: page; page-break-before: always; }
+html.paged #help.open { break-before: page; page-break-before: always; }
+html.paged .serverip { overflow-wrap: anywhere; }
 @media print {
     @page { size: A4 landscape; margin: 10mm; }
+    html.paged table { font-size: clamp(6.5px, calc(100cqw / var(--fit)), 9px); }
     html, body { background: #fff; }
     body { min-height: 0; display: block; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .print-only { display: block; }
@@ -395,7 +411,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.25.0';
+const APP_VERSION = '1.26.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -691,9 +707,13 @@ function cell(text, cls) {
     if (cls) td.className = cls;
     return td;
 }
+// A timestamp that may break after the date (only where a report is too narrow for it on one line).
+const stamp = (iso) => { const i = iso.indexOf('T') + 1; return i ? [iso.slice(0, i), document.createElement('wbr'), iso.slice(i)] : [iso]; };
 function addRow(lane, seq, when) {
     const tr = document.createElement('tr');
-    tr.append(cell(clock(when)), cell(lane.label, 'lane-' + lane.key), cell(String(seq)));
+    const sent = cell('');
+    sent.append(...stamp(clock(when)));
+    tr.append(sent, cell(lane.label, 'lane-' + lane.key), cell(String(seq)));
     for (let i = 0; i < 12; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
     logBody.prepend(tr);
     totalShown = totalRequests + 1;
@@ -1154,7 +1174,9 @@ function fillLocation(td, ageTd, accTd, sentTd) {
     const when = sentTd.textContent;
     sentTd.textContent = '';
     sentTd.className = 'tz';
-    sentTd.append(extLink(`https://www.timeanddate.com/worldclock/converter.html?iso=${when.slice(0, 19).replace(/[-:]/g, '')}&p1=1440`, when));
+    const link = extLink(`https://www.timeanddate.com/worldclock/converter.html?iso=${when.slice(0, 19).replace(/[-:]/g, '')}&p1=1440`, '');
+    link.append(...stamp(when));
+    sentTd.append(link);
     accTd.textContent = String(Math.round(fix.acc));
     td.append(a);
 }
@@ -1212,11 +1234,13 @@ function preparePrint() {
         // Only what the rest of the report does not show: uptime, request counts and times are in the cards and the log.
         `Generated ${iso} · ${paused ? 'Paused' : 'Polling'} · Run from ${where} · v${APP_VERSION}`;
     $('printFoot').textContent = `Kuki.Schmuki.Tisipuki:// v${APP_VERSION} · Generated ${iso.slice(0, 10)}`;
+    document.documentElement.classList.add('paged');
     if (titleBeforePrint == null) titleBeforePrint = document.title;
     // The title becomes the default PDF file name.
     document.title = `kuki-report-${iso.replace(/[:.]/g, '-')}`;
 }
 function afterPrint() {
+    document.documentElement.classList.remove('paged');
     if (titleBeforePrint != null) { document.title = titleBeforePrint; titleBeforePrint = null; }
 }
 window.addEventListener('beforeprint', preparePrint);
