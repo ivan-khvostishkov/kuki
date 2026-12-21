@@ -274,7 +274,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
             <code>checkip.global.api.aws</code> (dual-stack host, preferred over IPv6). Each answers with the address it saw you
             connect from. The two lanes run concurrently. While a lane's request is unanswered (timed out, failed, or not back
             within the second), no new request goes out on that lane: the same one is retried every second, under the same number,
-            until an attempt is answered. <b>queue</b> is how many attempts that request has taken so far; it is back to zero once one is answered.
+            until an attempt is answered. <b>queue</b> is how many attempts are in flight: a retry is the same request going in again, so it grows only while attempts overlap (each waits up to 4&nbsp;s).
             Reload the page to start from scratch.</p>
         <p>Per request, the log shows:</p>
         <ul>
@@ -293,7 +293,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
             Open it in any browser and print it; to get a PDF, choose "Save as PDF" as the printer. In the app added to an iPhone home screen, which cannot download or print, the button opens the share sheet instead.
             A long run means a long log, so pause first or print just the first pages if you only need the summary.</p>
         <p>Browsers slow timers in background tabs, so keep this tab visible for 1-second spacing; the send-interval figures show when that went wrong.</p>
-        <p><b>Heartbeat</b> (heart button, off by default). The heart's outline blinks whenever an answer comes back, sound or not, so you can see the connection is alive. Pressed, it turns red and sounds like a patient monitor: a short high beep whenever an answer comes back (once a second while all is well), a fast alarm while a request is being retried after a timeout, an HTTP error or no answer within the second (struggling, maybe not dead), and a flat line while it is retried after failing outright (no network at all, for example in airplane mode). The alarm also sounds if the page stops measuring. Both last until every queue is empty again,
+        <p><b>Heartbeat</b> (heart button, off by default). The heart's outline blinks whenever an answer comes back, sound or not, so you can see the connection is alive. Pressed, it turns red and sounds like a patient monitor: a short high beep whenever an answer comes back (once a second while all is well), a fast alarm while a request is being retried after a timeout, an HTTP error or no answer within the second (struggling, maybe not dead), and a flat line while it is retried after failing outright (no network at all, for example in airplane mode). The alarm also sounds if the page stops measuring. Both last until every lane is answered again,
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
             with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
@@ -410,7 +410,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.32.0';
+const APP_VERSION = '1.33.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -428,7 +428,7 @@ for (const [key, lane] of Object.entries(LANES)) {
         key,
         card: document.getElementById('card-' + key),
         seq: 0,
-        pending: null, sent: 0, retries: 0, qArea: 0, qArea2: 0, qTime: 0, qMin: null, qMax: null, qAt: performance.now(),
+        pending: null, inflight: 0, sent: 0, retries: 0, qArea: 0, qArea2: 0, qTime: 0, qMin: null, qMax: null, qAt: performance.now(),
         samples: { response: [], rtt: [] },
         ok: 0, timeouts: 0, errors: 0, done: 0,
         sentBytes: 0, readBytes: 0,
@@ -456,10 +456,11 @@ performance.addEventListener && performance.addEventListener('resourcetimingbuff
 // ---------- helpers ----------
 const fmt = (v, d = 1) => (v == null || !isFinite(v)) ? '—' : v.toFixed(d);
 const fmtBytes = (n) => n >= 1048576 ? (n / 1048576).toFixed(2) + '\u00a0MiB' : n >= 10240 ? (n / 1024).toFixed(1) + '\u00a0KiB' : String(n);
-// The queue: attempts made for the lane's request that is not answered yet (the first one and every retry).
-// Zero once an attempt is answered. Its average over time is L, the number in system of queueing theory.
-// Paused time with an empty queue does not count, so a pause does not dilute it.
-const queueSize = (lane) => lane.pending ? lane.pending.attempts : 0;
+// The queue: the lane's attempts in flight right now. An attempt joins it when sent and leaves when it is
+// answered, times out or fails, so a retry of the same request is the same request going in again. It grows
+// only when attempts overlap (each may wait up to 4 s, a retry goes out every second). Its average over time is
+// L, the number in system of queueing theory. Paused time with an empty queue does not count.
+const queueSize = (lane) => lane.inflight;
 function queueTouch(lane) {
     const now = performance.now(), dt = now - lane.qAt, q = queueSize(lane);
     if (paused && !q) { lane.qAt = now; return; }
@@ -590,12 +591,13 @@ function renderServer(lane) {
 // ---------- one measurement ----------
 // One request per lane and tick. While the lane's request is unanswered (timed out, failed, or simply not
 // back within the second), no new request goes out: the same one is retried, under the same number, every
-// tick until an attempt is answered, so the queue grows by one per second instead of piling up new requests.
+// tick until an attempt is answered. Unanswered requests do not pile up; only overlapping attempts queue.
 async function probe(lane) {
     queueTouch(lane);
     if (lane.pending) { lane.pending.attempts++; lane.retries++; }
     else lane.pending = { seq: ++lane.seq, attempts: 1, fail: null };
     const p = lane.pending, seq = p.seq;
+    lane.inflight++;
     lane.sent++;
     const myEpoch = epoch;
     const url = `https://${lane.host}/?kst=${Date.now().toString(36)}-${seq}`;
@@ -652,6 +654,8 @@ async function probe(lane) {
     }
 
     if (myEpoch !== epoch) return; // the log was cleared while this one was out
+    queueTouch(lane);
+    lane.inflight--;
     lane.done++;
     if (rec.outcome === 'ok') lane.ok++;
     else if (rec.outcome === 'timeout') lane.timeouts++;
@@ -668,8 +672,7 @@ async function probe(lane) {
     lane.prevRtt = rec.rtt;
 
     if (rec.outcome === 'ok' && rec.ip) updateIp(lane, rec.ip);
-    if (lane.pending === p) { // an attempt at the request still pending: answered empties the queue
-        queueTouch(lane);
+    if (lane.pending === p) { // an attempt at the request still pending: answered, it is done
         if (rec.outcome === 'ok') lane.pending = null;
         else p.fail = rec.outcome === 'err' && rec.status == null ? 'dead' : 'slow';
     }
@@ -863,7 +866,7 @@ $('clearLog').addEventListener('click', () => {
     epoch++;
     for (const lane of Object.values(LANES)) {
         Object.assign(lane, {
-            seq: 0, pending: null, sent: 0, retries: 0, samples: { response: [], rtt: [] },
+            seq: 0, pending: null, inflight: 0, sent: 0, retries: 0, samples: { response: [], rtt: [] },
             ok: 0, timeouts: 0, errors: 0, done: 0, sentBytes: 0, readBytes: 0,
             ipChanges: 0, jitter: null, prevRtt: null, qArea: 0, qArea2: 0, qTime: 0, qMin: null, qMax: null, qAt: performance.now()
         });
@@ -1099,8 +1102,9 @@ const heartbeat = (() => {
             cancelWatchdog();
             watchdog = alarm(ctx.currentTime + WATCHDOG_S);
         },
-        // A lane's queue: 'ok' when empty, else what its retries are about. Retrying after a timeout, an HTTP
-        // error or no answer within the tick: alarm. After failing outright: flat line. Until every queue is empty.
+        // A lane's state: 'ok' when its request is answered, else what its retries are about. Retrying after a
+        // timeout, an HTTP error or no answer within the tick: alarm. After failing outright: flat line.
+        // Until every lane is answered again.
         state(lane, m) { lanes.set(lane, m); applyMode(); },
         // An answer came back: a beep, once per tick, while no lane is retrying.
         beat() {
@@ -1184,7 +1188,7 @@ function tick() {
     if (lastSendAt != null) intervals.push(now - lastSendAt);
     lastSendAt = now;
     for (const lane of [LANES.v4, LANES.v6]) {
-        // Not answered within the tick: the queue stays, and this tick retries it.
+        // Not answered within the tick: this tick retries it.
         if (lane.pending && !lane.pending.fail) lane.pending.fail = 'slow';
         if (lane.pending) heartbeat.state(lane.key, lane.pending.fail);
         probe(lane);
