@@ -364,7 +364,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
         <h2><span>Log (newest first)</span><span class="log-tools"><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
         <div class="scroll-x">
             <table id="log">
-                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response</th><th>rtt</th><th>sent B</th><th>read B</th><th>Σ sent</th><th>Σ read</th><th>in flight</th><th>location</th><th>accuracy</th></tr></thead>
+                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>Σ sent KiB</th><th>Σ read KiB</th><th>queue</th><th>lat°, lon°</th><th>age s</th><th>Δ m</th></tr></thead>
                 <tbody></tbody>
                 <tfoot class="print-spacer"><tr><td colspan="14"></td></tr></tfoot>
             </table>
@@ -391,7 +391,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.21.0';
+const APP_VERSION = '1.22.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -409,7 +409,7 @@ for (const [key, lane] of Object.entries(LANES)) {
         key,
         card: document.getElementById('card-' + key),
         seq: 0,
-        inflight: 0,
+        inflight: 0, qArea: 0, qTime: 0, qAt: performance.now(),
         samples: { response: [], rtt: [] },
         ok: 0, timeouts: 0, errors: 0, done: 0,
         sentBytes: 0, readBytes: 0,
@@ -437,6 +437,17 @@ performance.addEventListener && performance.addEventListener('resourcetimingbuff
 // ---------- helpers ----------
 const fmt = (v, d = 1) => (v == null || !isFinite(v)) ? '—' : v.toFixed(d);
 const fmtBytes = (n) => n >= 1048576 ? (n / 1048576).toFixed(2) + '\u00a0MiB' : n >= 10240 ? (n / 1024).toFixed(1) + '\u00a0KiB' : String(n);
+// Σ columns of the log: KiB (1024 bytes), the unit in the header.
+const kib = (n) => (n / 1024).toFixed(2);
+// Average queue (requests in flight, the number in system L of queueing theory), averaged over time.
+// Paused time with nothing in flight does not count, so a pause does not dilute it.
+function queueTouch(lane) {
+    const now = performance.now(), dt = now - lane.qAt;
+    lane.qArea += lane.inflight * dt;
+    if (!paused || lane.inflight) lane.qTime += dt;
+    lane.qAt = now;
+}
+const avgQueue = (lane) => { queueTouch(lane); return lane.qTime ? lane.qArea / lane.qTime : null; };
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 // ISO 8601 in UTC, e.g. 2026-12-11T14:46:50.164Z
 const clock = (d) => d.toISOString();
@@ -554,6 +565,7 @@ async function probe(lane) {
     const url = `https://${lane.host}/?kst=${Date.now().toString(36)}-${seq}`;
     const sentWall = new Date();
     const row = addRow(lane, seq, sentWall);
+    queueTouch(lane);
     lane.inflight++;
     totalRequests++;
 
@@ -605,6 +617,7 @@ async function probe(lane) {
         if (rec.rtt == null || rec.outcome === 'timeout') rec.rtt = TIMEOUT_MS;
     }
 
+    queueTouch(lane);
     lane.inflight--;
     if (myEpoch !== epoch) return; // the log was cleared while this one was out
     lane.done++;
@@ -657,7 +670,7 @@ function cell(text, cls) {
 function addRow(lane, seq, when) {
     const tr = document.createElement('tr');
     tr.append(cell(clock(when)), cell(lane.label, 'lane-' + lane.key), cell(String(seq)));
-    for (let i = 0; i < 11; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
+    for (let i = 0; i < 12; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
     logBody.prepend(tr);
     totalShown = totalRequests + 1;
     renderLogCount();
@@ -683,10 +696,10 @@ function fillRow(tr, lane, rec) {
     set(6, ms(rec.rtt));
     set(7, ['≈' + rec.sent, '']);
     set(8, [String(rec.read), '']);
-    set(9, ['≈' + fmtBytes(lane.sentBytes), '']);
-    set(10, [fmtBytes(lane.readBytes), '']);
+    set(9, ['≈' + kib(lane.sentBytes), '']);
+    set(10, [kib(lane.readBytes), '']);
     set(11, [String(lane.inflight), '']);
-    fillLocation(td[12], td[13]);
+    fillLocation(td[12], td[13], td[14]);
     logStore.append(tr);
 }
 
@@ -754,7 +767,7 @@ const logStore = (() => {
             frag.append(sepRow(run.head ? `run started ${run.head.s} · v${run.head.v}` : 'earlier run'));
             for (const it of run.rows.reverse()) {
                 const tr = document.createElement('tr');
-                for (const [text, cls, href] of it.c) {
+                for (const [text, cls, href] of upgradeCells(it.c)) {
                     const td = cell(href ? '' : text, cls);
                     if (href) td.append(Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer', textContent: text }));
                     tr.append(td);
@@ -764,6 +777,18 @@ const logStore = (() => {
             }
         }
         logBody.append(frag);
+    }
+    // Rows stored before v1.22.0: Σ cells with units, and age and accuracy in one "(12 s) ±5 m" cell.
+    function upgradeCells(c) {
+        if (c.length !== 14) return c;
+        c = c.map((x) => x.slice());
+        for (const i of [9, 10]) {
+            const m = /^(≈?)([\d.]+)(?:\u00a0(KiB|MiB))?$/.exec(c[i][0]);
+            if (m) c[i][0] = m[1] + kib(parseFloat(m[2]) * (m[3] === 'MiB' ? 1048576 : m[3] === 'KiB' ? 1024 : 1));
+        }
+        const acc = /^\((\d+)\u00a0s\) ±(\d+)\u00a0m$/.exec(c[13][0]);
+        c.splice(13, 1, [acc ? acc[1] : c[13][0], c[13][1]], [acc ? acc[2] : '', c[13][1]]);
+        return c;
     }
     function start() {
         api.on = true;
@@ -800,7 +825,7 @@ $('clearLog').addEventListener('click', () => {
         Object.assign(lane, {
             seq: 0, samples: { response: [], rtt: [] },
             ok: 0, timeouts: 0, errors: 0, done: 0, sentBytes: 0, readBytes: 0,
-            ipChanges: 0, jitter: null, prevRtt: null
+            ipChanges: 0, jitter: null, prevRtt: null, qArea: 0, qTime: 0, qAt: performance.now()
         });
         lane.card.querySelector('[data-role=note]').textContent = '';
     }
@@ -835,7 +860,7 @@ function renderAgg() {
         $('cnt-' + lane.key).innerHTML =
             `<span>sent <b>${lane.seq}</b></span><span>ok <b>${lane.ok}</b></span>` +
             `<span>timeout <b>${lane.timeouts}</b></span><span>error <b>${lane.errors}</b></span>` +
-            `<span>loss <b>${loss.toFixed(2)}%</b></span><span>in flight <b>${lane.inflight}</b></span>` +
+            `<span>loss <b>${loss.toFixed(2)}%</b></span><span>avg queue <b>${fmt(avgQueue(lane), 3)}</b></span>` +
             `<span class="brk"></span><span>Σ sent <b>≈${fmtBytes(lane.sentBytes)}</b></span><span>Σ read <b>${fmtBytes(lane.readBytes)}</b></span>`;
         $('jit-' + lane.key).textContent = lane.jitter == null ? '—' : fmt(lane.jitter, 2) + '\u00a0ms';
         const r = lane.samples.rtt;
@@ -1080,12 +1105,11 @@ const geo = (() => {
 })();
 
 // Where the request was made: the latest location fix, linked to Apple Maps.
-function fillLocation(td, accTd) {
+function fillLocation(td, ageTd, accTd) {
     const { fix, state: geoState, on } = geo.get();
     td.textContent = '';
     td.className = 'loc';
-    accTd.textContent = '';
-    accTd.className = 'loc';
+    for (const x of [ageTd, accTd]) { x.textContent = ''; x.className = 'loc'; }
     if (!on) { td.append(geoState === 'off' ? '—' : geoState); td.classList.add('na'); return; }
     if (!fix) { td.append(geoState); td.classList.add('pend'); return; }
     const a = document.createElement('a');
@@ -1095,8 +1119,9 @@ function fillLocation(td, accTd) {
     const age = Math.round((Date.now() - fix.t) / 1000);
     // Shown rounded to 2 decimals (about 1 km); the map link keeps full precision.
     a.textContent = `${fix.lat.toFixed(2)}, ${fix.lon.toFixed(2)}`;
-    // Accuracy: how old the fix is, then its error radius; the age leads so the radii line up on the right.
-    accTd.textContent = `(${age}\u00a0s) ±${Math.round(fix.acc)}\u00a0m`;
+    // How old the fix is (s) and its error radius (m); the units are in the headers.
+    ageTd.textContent = String(age);
+    accTd.textContent = String(Math.round(fix.acc));
     td.append(a);
 }
 

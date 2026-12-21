@@ -28,6 +28,7 @@
   ;; 0x0100  inbuf: the host puts a response body here (up to 64 bytes) before calling $result
   ;; 0x0180  idbuf: ids built on the fly ("r1-42")
   ;; 0x0800  two lanes, 128 bytes each (fields below)
+  ;; 0x0900  the average queue of each lane, 32 bytes each
   ;; 0x0A00  five series, 32 bytes each: count, running mean, running sum of squares (Welford)
   ;; 0x0C00  send times of the requests out, 64 per lane
   ;; 0x0F80  digits, written backwards
@@ -110,7 +111,7 @@
   (data (i32.const 0x1630) "</b></span><span>timeout <b>\00")
   (data (i32.const 0x1650) "</b></span><span>error <b>\00")
   (data (i32.const 0x1670) "</b></span><span>loss <b>\00")
-  (data (i32.const 0x1690) "%</b></span><span>in flight <b>\00")
+  (data (i32.const 0x1690) "%</b></span><span>avg queue <b>\00")
   (data (i32.const 0x16b0) "</b></span><span class='brk'></span><span>\ce\a3 sent <b>\e2\89\88\00")
   (data (i32.const 0x16f0) "</b></span><span>\ce\a3 read <b>\00")
   (data (i32.const 0x1710) "</b></span>\00")
@@ -163,7 +164,7 @@
     "footer{text-align:center;padding:18px;font-size:.8rem;color:var(--muted)}footer a{color:var(--muted)}"
     "</style>"
     "<header><div class='brand'><h1>Kuki.Schmuki.Tisipuki://</h1><span class='sub'>@NoSocial.Net</span>"
-    "<span class='sub ver'>WebAssembly v1.21.0</span></div>"
+    "<span class='sub ver'>WebAssembly v1.22.0</span></div>"
     "<div class='acts'><a href='../'>JavaScript version</a><button id='pause' data-act='1'>Pause</button></div></header>"
     "<main>"
     "<div class='grid'>"
@@ -185,8 +186,8 @@
     "<th>1\cf\83 p68</th><th>2\cf\83 p95</th><th>3\cf\83 p99.7</th><th>min</th><th>max</th></tr></thead><tbody id='agg4'></tbody></table></div><div class='cnt' id='cnt4'></div></section>"
     "</div>"
     "<section class='card'><h2><span>Log (newest first)</span><span id='count'></span></h2><div class='scroll'><table>"
-    "<thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response</th><th>rtt</th>"
-    "<th>sent B</th><th>read B</th><th>\ce\a3 sent</th><th>\ce\a3 read</th><th>in flight</th></tr></thead><tbody id='logb'></tbody></table></div></section>"
+    "<thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th>"
+    "<th>sent B</th><th>read B</th><th>\ce\a3 sent KiB</th><th>\ce\a3 read KiB</th><th>queue</th></tr></thead><tbody id='logb'></tbody></table></div></section>"
     "</main>"
     "<footer>Kuki.Schmuki.Tisipuki:// in WebAssembly: one hand-written <a href='kuki.wat'>kuki.wat</a>, assembled by the "
     "<a href='https://github.com/WebAssembly/spec' target='_blank' rel='noopener noreferrer'>WebAssembly reference interpreter</a> "
@@ -330,6 +331,26 @@
   ;; ---------- lanes ----------
   (func $la (param $L i32) (result i32) (i32.add (i32.const 0x0800) (i32.shl (local.get $L) (i32.const 7))))
   (func $inc (param $a i32) (i32.store (local.get $a) (i32.add (i32.load (local.get $a)) (i32.const 1))))
+
+  ;; ---------- the average queue: requests in flight (L, the number in system), averaged over time ----------
+  ;; 0x0900 + 32·L: area under the queue (f64), time counted (f64), last change (f64). Paused time with
+  ;; nothing in flight is not counted, so a pause does not dilute the average.
+  (func $qa (param $L i32) (result i32) (i32.add (i32.const 0x0900) (i32.shl (local.get $L) (i32.const 5))))
+  (func $qtouch (param $L i32) (local $q i32) (local $t f64) (local $dt f64) (local $n i32)
+    (local.set $q (call $qa (local.get $L)))
+    (local.set $t (call $now))
+    (local.set $dt (f64.sub (local.get $t) (f64.load offset=16 (local.get $q))))
+    (local.set $n (i32.load offset=4 (call $la (local.get $L))))
+    (f64.store (local.get $q) (f64.add (f64.load (local.get $q)) (f64.mul (f64.convert_i32_u (local.get $n)) (local.get $dt))))
+    (if (i32.or (i32.eqz (global.get $paused)) (local.get $n))
+      (then (f64.store offset=8 (local.get $q) (f64.add (f64.load offset=8 (local.get $q)) (local.get $dt)))))
+    (f64.store offset=16 (local.get $q) (local.get $t)))
+  (func $avgq (param $L i32) (result f64) (local $q i32)
+    (call $qtouch (local.get $L))
+    (local.set $q (call $qa (local.get $L)))
+    (if (result f64) (f64.gt (f64.load offset=8 (local.get $q)) (f64.const 0))
+      (then (f64.div (f64.load (local.get $q)) (f64.load offset=8 (local.get $q))))
+      (else (call $nan))))
 
   ;; ---------- series: samples kept sorted, with a running mean and sum of squares ----------
   (func $sm (param $k i32) (result i32) (i32.add (i32.const 0x0a00) (i32.shl (local.get $k) (i32.const 5))))
@@ -485,7 +506,7 @@
     (call $s (i32.const 0x1630)) (call $ui (i32.load offset=12 (local.get $a)))
     (call $s (i32.const 0x1650)) (call $ui (i32.load offset=16 (local.get $a)))
     (call $s (i32.const 0x1670)) (call $fx (local.get $loss) (i32.const 2))
-    (call $s (i32.const 0x1690)) (call $ui (i32.load offset=4 (local.get $a)))
+    (call $s (i32.const 0x1690)) (call $fx (call $avgq (local.get $L)) (i32.const 3))
     (call $s (i32.const 0x16b0)) (call $bytes (f64.load offset=32 (local.get $a)))
     (call $s (i32.const 0x16f0)) (call $bytes (f64.load offset=40 (local.get $a)))
     (call $s (i32.const 0x1710))
@@ -545,6 +566,7 @@
     (local.set $a (call $la (local.get $L)))
     (local.set $seq (i32.add (i32.load (local.get $a)) (i32.const 1)))
     (i32.store (local.get $a) (local.get $seq))
+    (call $qtouch (local.get $L))
     (call $inc (i32.add (local.get $a) (i32.const 4)))
     (global.set $total (i32.add (global.get $total) (i32.const 1)))
     (f64.store (i32.add (i32.const 0x0c00)
@@ -567,6 +589,7 @@
     (param $resp f64) (param $rtt f64) (param $sent i32) (param $read i32) (param $blen i32)
     (local $a i32) (local $p i32) (local $n i32) (local $d f64) (local $j f64) (local $valid i32) (local $ip i32)
     (local.set $a (call $la (local.get $L)))
+    (call $qtouch (local.get $L))
     (i32.store offset=4 (local.get $a) (i32.sub (i32.load offset=4 (local.get $a)) (i32.const 1)))
     (call $inc (i32.add (local.get $a) (i32.const 20)))
     (call $inc (i32.add (local.get $a) (select (i32.const 8) (select (i32.const 12) (i32.const 16) (i32.eq (local.get $outcome) (i32.const 1)))
@@ -640,8 +663,8 @@
     (call $td) (call $fx (local.get $rtt) (i32.const 1)) (call $tde)
     (call $td) (call $s (i32.const 0x1290)) (call $ui (local.get $sent)) (call $tde)
     (call $td) (call $ui (local.get $read)) (call $tde)
-    (call $td) (call $s (i32.const 0x1290)) (call $bytes (f64.load offset=32 (local.get $a))) (call $tde)
-    (call $td) (call $bytes (f64.load offset=40 (local.get $a))) (call $tde)
+    (call $td) (call $s (i32.const 0x1290)) (call $fx (f64.div (f64.load offset=32 (local.get $a)) (f64.const 1024)) (i32.const 2)) (call $tde)
+    (call $td) (call $fx (f64.div (f64.load offset=40 (local.get $a)) (f64.const 1024)) (i32.const 2)) (call $tde)
     (call $td) (call $ui (i32.load offset=4 (local.get $a))) (call $tde)
     (call $flush (call $rowid (local.get $L) (local.get $seq)))
     (call $agg (local.get $L))
@@ -697,6 +720,7 @@
       (local.set $a (call $la (local.get $L)))
       (f64.store offset=48 (local.get $a) (f64.const -1))
       (f64.store offset=56 (local.get $a) (f64.const -1))
+      (f64.store offset=16 (call $qa (local.get $L)) (global.get $started))
       (local.set $L (i32.add (local.get $L) (i32.const 1)))
       (br_if $lane (i32.lt_u (local.get $L) (i32.const 2))))
     (call $s (i32.const 0x4000)) (call $flush (i32.const 0x1000))
