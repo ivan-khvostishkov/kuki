@@ -255,7 +255,9 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
         <h2><span>What is this</span><a class="donate" href="https://github.com/sponsors/ivan-khvostishkov" target="_blank" rel="noopener noreferrer">♥ Donate</a></h2>
         <p>Every second this page sends one request to <code>checkip.amazonaws.com</code> (IPv4-only host) and one to
             <code>checkip.global.api.aws</code> (dual-stack host, preferred over IPv6). Each answers with the address it saw you
-            connect from. Requests run concurrently: a new one goes out on schedule even if the previous one has not come back yet.
+            connect from. The two lanes run concurrently. While a lane's request is unanswered (timed out, failed, or not back
+            within the second), no new request goes out on that lane: the same one is retried every second, under the same number,
+            until an attempt is answered. <b>queue</b> is how many attempts that request has taken so far; it is back to zero once one is answered.
             Reload the page to start from scratch.</p>
         <p>Per request, the log shows:</p>
         <ul>
@@ -274,7 +276,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
             Open it in any browser and print it; to get a PDF, choose "Save as PDF" as the printer. In the app added to an iPhone home screen, which cannot download or print, the button opens the share sheet instead.
             A long run means a long log, so pause first or print just the first pages if you only need the summary.</p>
         <p>Browsers slow timers in background tabs, so keep this tab visible for 1-second spacing; the send-interval figures show when that went wrong.</p>
-        <p><b>Heartbeat</b> (heart button, off by default). The heart's outline blinks whenever an answer comes back, sound or not, so you can see the connection is alive. Pressed, it turns red and sounds like a patient monitor: a short high beep whenever an answer comes back (once a second while all is well), a fast alarm while requests time out (struggling, maybe not dead), and a flat line while they fail outright (no network at all, for example in airplane mode). The alarm also sounds if the page stops measuring. Both last until every lane answers again,
+        <p><b>Heartbeat</b> (heart button, off by default). The heart's outline blinks whenever an answer comes back, sound or not, so you can see the connection is alive. Pressed, it turns red and sounds like a patient monitor: a short high beep whenever an answer comes back (once a second while all is well), a fast alarm while a request is being retried after a timeout, an HTTP error or no answer within the second (struggling, maybe not dead), and a flat line while it is retried after failing outright (no network at all, for example in airplane mode). The alarm also sounds if the page stops measuring. Both last until every queue is empty again,
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
             with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
@@ -391,7 +393,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.22.0';
+const APP_VERSION = '1.23.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -409,7 +411,7 @@ for (const [key, lane] of Object.entries(LANES)) {
         key,
         card: document.getElementById('card-' + key),
         seq: 0,
-        inflight: 0, qArea: 0, qTime: 0, qAt: performance.now(),
+        pending: null, sent: 0, retries: 0, qArea: 0, qArea2: 0, qTime: 0, qMin: null, qMax: null, qAt: performance.now(),
         samples: { response: [], rtt: [] },
         ok: 0, timeouts: 0, errors: 0, done: 0,
         sentBytes: 0, readBytes: 0,
@@ -439,15 +441,26 @@ const fmt = (v, d = 1) => (v == null || !isFinite(v)) ? '—' : v.toFixed(d);
 const fmtBytes = (n) => n >= 1048576 ? (n / 1048576).toFixed(2) + '\u00a0MiB' : n >= 10240 ? (n / 1024).toFixed(1) + '\u00a0KiB' : String(n);
 // Σ columns of the log: KiB (1024 bytes), the unit in the header.
 const kib = (n) => (n / 1024).toFixed(2);
-// Average queue (requests in flight, the number in system L of queueing theory), averaged over time.
-// Paused time with nothing in flight does not count, so a pause does not dilute it.
+// The queue: attempts made for the lane's request that is not answered yet (the first one and every retry).
+// Zero once an attempt is answered. Its average over time is L, the number in system of queueing theory.
+// Paused time with an empty queue does not count, so a pause does not dilute it.
+const queueSize = (lane) => lane.pending ? lane.pending.attempts : 0;
 function queueTouch(lane) {
-    const now = performance.now(), dt = now - lane.qAt;
-    lane.qArea += lane.inflight * dt;
-    if (!paused || lane.inflight) lane.qTime += dt;
+    const now = performance.now(), dt = now - lane.qAt, q = queueSize(lane);
+    if (paused && !q) { lane.qAt = now; return; }
+    lane.qArea += q * dt;
+    lane.qArea2 += q * q * dt;
+    lane.qTime += dt;
+    if (dt > 0) { lane.qMin = Math.min(lane.qMin ?? q, q); lane.qMax = Math.max(lane.qMax ?? q, q); }
     lane.qAt = now;
 }
-const avgQueue = (lane) => { queueTouch(lane); return lane.qTime ? lane.qArea / lane.qTime : null; };
+// Time-weighted: each queue size counts for as long as it lasted.
+function queueStats(lane) {
+    queueTouch(lane);
+    if (!lane.qTime) return { avg: null, std: null, min: null, max: null };
+    const avg = lane.qArea / lane.qTime;
+    return { avg, std: Math.sqrt(Math.max(0, lane.qArea2 / lane.qTime - avg * avg)), min: lane.qMin, max: lane.qMax };
+}
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 // ISO 8601 in UTC, e.g. 2026-12-11T14:46:50.164Z
 const clock = (d) => d.toISOString();
@@ -559,14 +572,19 @@ function renderServer(lane) {
 }
 
 // ---------- one measurement ----------
+// One request per lane and tick. While the lane's request is unanswered (timed out, failed, or simply not
+// back within the second), no new request goes out: the same one is retried, under the same number, every
+// tick until an attempt is answered, so the queue grows by one per second instead of piling up new requests.
 async function probe(lane) {
-    const seq = ++lane.seq;
+    queueTouch(lane);
+    if (lane.pending) { lane.pending.attempts++; lane.retries++; }
+    else lane.pending = { seq: ++lane.seq, attempts: 1, fail: null };
+    const p = lane.pending, seq = p.seq;
+    lane.sent++;
     const myEpoch = epoch;
     const url = `https://${lane.host}/?kst=${Date.now().toString(36)}-${seq}`;
     const sentWall = new Date();
     const row = addRow(lane, seq, sentWall);
-    queueTouch(lane);
-    lane.inflight++;
     totalRequests++;
 
     const t0 = performance.now();
@@ -617,8 +635,6 @@ async function probe(lane) {
         if (rec.rtt == null || rec.outcome === 'timeout') rec.rtt = TIMEOUT_MS;
     }
 
-    queueTouch(lane);
-    lane.inflight--;
     if (myEpoch !== epoch) return; // the log was cleared while this one was out
     lane.done++;
     if (rec.outcome === 'ok') lane.ok++;
@@ -636,7 +652,13 @@ async function probe(lane) {
     lane.prevRtt = rec.rtt;
 
     if (rec.outcome === 'ok' && rec.ip) updateIp(lane, rec.ip);
-    heartbeat.result(lane.key, rec.outcome === 'ok' ? 'ok' : rec.outcome === 'err' && rec.status == null ? 'dead' : 'slow', seq);
+    if (lane.pending === p) { // an attempt at the request still pending: answered empties the queue
+        queueTouch(lane);
+        if (rec.outcome === 'ok') lane.pending = null;
+        else p.fail = rec.outcome === 'err' && rec.status == null ? 'dead' : 'slow';
+    }
+    heartbeat.state(lane.key, lane.pending && lane.pending.fail || 'ok');
+    if (rec.outcome === 'ok') heartbeat.beat();
     fillRow(row, lane, rec);
     aggDirty = true;
 }
@@ -698,7 +720,7 @@ function fillRow(tr, lane, rec) {
     set(8, [String(rec.read), '']);
     set(9, ['≈' + kib(lane.sentBytes), '']);
     set(10, [kib(lane.readBytes), '']);
-    set(11, [String(lane.inflight), '']);
+    set(11, [String(queueSize(lane)), '']);
     fillLocation(td[12], td[13], td[14]);
     logStore.append(tr);
 }
@@ -823,9 +845,9 @@ $('clearLog').addEventListener('click', () => {
     epoch++;
     for (const lane of Object.values(LANES)) {
         Object.assign(lane, {
-            seq: 0, samples: { response: [], rtt: [] },
+            seq: 0, pending: null, sent: 0, retries: 0, samples: { response: [], rtt: [] },
             ok: 0, timeouts: 0, errors: 0, done: 0, sentBytes: 0, readBytes: 0,
-            ipChanges: 0, jitter: null, prevRtt: null, qArea: 0, qTime: 0, qAt: performance.now()
+            ipChanges: 0, jitter: null, prevRtt: null, qArea: 0, qArea2: 0, qTime: 0, qMin: null, qMax: null, qAt: performance.now()
         });
         lane.card.querySelector('[data-role=note]').textContent = '';
     }
@@ -856,11 +878,12 @@ function renderAgg() {
                 cell(fmt(s.p && s.p[0])), cell(fmt(s.p && s.p[1])), cell(fmt(s.p && s.p[2])), cell(fmt(s.min)), cell(fmt(s.max)));
             tb.append(tr);
         }
+        const q = queueStats(lane);
         const loss = lane.done ? ((lane.timeouts + lane.errors) / lane.done * 100) : 0;
         $('cnt-' + lane.key).innerHTML =
-            `<span>sent <b>${lane.seq}</b></span><span>ok <b>${lane.ok}</b></span>` +
-            `<span>timeout <b>${lane.timeouts}</b></span><span>error <b>${lane.errors}</b></span>` +
-            `<span>loss <b>${loss.toFixed(2)}%</b></span><span>avg queue <b>${fmt(avgQueue(lane), 3)}</b></span>` +
+            `<span>sent <b>${lane.sent}</b></span><span>ok <b>${lane.ok}</b></span>` +
+            `<span>timeout <b>${lane.timeouts}</b></span><span>error <b>${lane.errors}</b></span><span>retries <b>${lane.retries}</b></span>` +
+            `<span>loss <b>${loss.toFixed(2)}%</b></span><span>queue avg <b>${fmt(q.avg, 3)}</b> σ <b>${fmt(q.std, 3)}</b> min <b>${q.min ?? '—'}</b> max <b>${q.max ?? '—'}</b></span>` +
             `<span class="brk"></span><span>Σ sent <b>≈${fmtBytes(lane.sentBytes)}</b></span><span>Σ read <b>${fmtBytes(lane.readBytes)}</b></span>`;
         $('jit-' + lane.key).textContent = lane.jitter == null ? '—' : fmt(lane.jitter, 2) + '\u00a0ms';
         const r = lane.samples.rtt;
@@ -902,8 +925,8 @@ const heartbeat = (() => {
     const FLAT_HZ = 697;                                       // flat line
     let ctx = null, master = null, el = null, url = null, keepAlive = null, watchdog = null;
     let cont = null, contMode = 'ok'; // the alarm or flat line now sounding
-    const lanes = new Map();          // lane -> 'ok' | 'slow' (timed out, HTTP error) | 'dead' (request failed)
-    let lastBeat = 0;                 // one beep per tick, for whichever lane answers first
+    const lanes = new Map();          // lane -> 'ok' | 'slow' (retrying after a timeout, an HTTP error or no answer within the tick) | 'dead' (retrying after the request failed outright)
+    let ticks = 0, lastBeat = -1;     // one beep per tick, for whichever lane answers first
     const btn = $('heartBtn');
 
     // One second of near silence (a faint low hum, so the output is never "idle"), as a WAV for the <audio> loop.
@@ -971,7 +994,7 @@ const heartbeat = (() => {
     }
     function cancelWatchdog() { end(watchdog); watchdog = null; }
     function mode() { // the worst lane decides: any failed request is a flat line, any timeout an alarm
-        const v = [...lanes.values()].map((l) => l.outcome);
+        const v = [...lanes.values()];
         return v.includes('dead') ? 'flat' : v.includes('slow') ? 'alarm' : 'ok';
     }
     function applyMode() {
@@ -1052,24 +1075,23 @@ const heartbeat = (() => {
 
     return {
         tick() { // a tick went out: re-arm the watchdog
+            ticks++;
             if (!ctx) return;
             wake();
             cancelWatchdog();
             watchdog = alarm(ctx.currentTime + WATCHDOG_S);
         },
-        // A request came back. Fine: a beep (once per tick) unless another lane is still down.
-        // Timed out or HTTP error: alarm. Failed outright: flat line.
-        result(lane, outcome, seq) {
-            const prev = lanes.get(lane);
-            if (prev && prev.seq > seq) return; // a late answer to an older request: the newer one decides
-            lanes.set(lane, { outcome, seq });
-            applyMode();
-            if (outcome !== 'ok' || contMode !== 'ok' || seq <= lastBeat) return;
-            lastBeat = seq;
+        // A lane's queue: 'ok' when empty, else what its retries are about. Retrying after a timeout, an HTTP
+        // error or no answer within the tick: alarm. After failing outright: flat line. Until every queue is empty.
+        state(lane, m) { lanes.set(lane, m); applyMode(); },
+        // An answer came back: a beep, once per tick, while no lane is retrying.
+        beat() {
+            if (contMode !== 'ok' || lastBeat === ticks) return;
+            lastBeat = ticks;
             blink();
             if (ctx) { wake(); beep(ctx.currentTime + 0.01); }
         },
-        idle() { cancelWatchdog(); lanes.clear(); lastBeat = 0; applyMode(); }, // paused on purpose: no ticks, no alarm
+        idle() { cancelWatchdog(); lanes.clear(); lastBeat = -1; applyMode(); }, // paused on purpose: no ticks, no alarm
     };
 })();
 
@@ -1131,8 +1153,12 @@ function tick() {
     const now = performance.now();
     if (lastSendAt != null) intervals.push(now - lastSendAt);
     lastSendAt = now;
-    probe(LANES.v4);
-    probe(LANES.v6);
+    for (const lane of [LANES.v4, LANES.v6]) {
+        // Not answered within the tick: the queue stays, and this tick retries it.
+        if (lane.pending && !lane.pending.fail) lane.pending.fail = 'slow';
+        if (lane.pending) heartbeat.state(lane.key, lane.pending.fail);
+        probe(lane);
+    }
     heartbeat.tick();
     tickNo++;
     let next = anchor + tickNo * INTERVAL_MS;
