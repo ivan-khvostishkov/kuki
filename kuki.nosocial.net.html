@@ -241,7 +241,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
         <button id="pauseBtn" type="button" class="icon" title="Pause" aria-label="Pause"><svg class="ico ico-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="ico ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.5-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8Z"/></svg></button>
         <label id="persistBtn" class="iconbtn icon ghost" title="Persist log: off"><input type="checkbox" id="persistBox" class="vh" aria-label="Persist log"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13"/><path d="M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg></label>
         <button type="button" id="clearLog" class="iconbtn icon ghost" title="Clear log" aria-label="Clear log"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></button>
-        <button id="envBtn" type="button" class="icon ghost on" title="Browser card: shown" aria-label="Browser card" aria-pressed="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><circle cx="6" cy="6.5" r="0.4" fill="currentColor"/><circle cx="8.5" cy="6.5" r="0.4" fill="currentColor"/></svg></button>
+        <button id="envBtn" type="button" class="icon ghost" title="Browser card: hidden" aria-label="Browser card" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><circle cx="6" cy="6.5" r="0.4" fill="currentColor"/><circle cx="8.5" cy="6.5" r="0.4" fill="currentColor"/></svg></button>
         <button id="downloadBtn" type="button" class="icon ghost" title="Download the report (HTML)" aria-label="Download the report"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 16v4h16v-4"/></svg></button>
         <button id="helpBtn" type="button" class="icon ghost" title="Help" aria-label="Help" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.2 9.3a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.4-2.8 4.2"/><circle cx="12" cy="17.6" r="0.4" fill="currentColor"/></svg></button>
     </div>
@@ -280,7 +280,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
         <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped.
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
-        <p><b>Browser card</b> (window button, shown by default). Hide it to keep the live metrics on one screen, with the log below. Reports always include it.</p>
+        <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Reports always include it.</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
             Local storage stays empty unless you turn on <b>persist</b> (the storage button): then the log is kept there under one key, <code>kuki.log</code>, and survives restarts; turn it off to remove it. The bin button next to it clears the log and all metrics.
             Anything else the Browser card counts was put there by you or a browser extension. To look yourself:</p>
@@ -322,7 +322,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
     </section>
 
 
-    <section class="card" id="card-env">
+    <section class="card hidden" id="card-env">
         <h2><span>Browser · what this page can see about itself</span><span class="badge idle" id="envBadge">checking…</span></h2>
         <div class="envgrid">
             <div class="k">User-Agent (sent with every request)</div><div class="v" id="envUa">—</div>
@@ -391,7 +391,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.20.0';
+const APP_VERSION = '1.21.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1188,7 +1188,7 @@ async function downloadReport() {
 }
 $('downloadBtn').addEventListener('click', downloadReport);
 
-// Browser card: shown by default; hiding it leaves the live metrics on one screen, with the log below.
+// Browser card: hidden by default; hiding it leaves the live metrics on one screen, with the log below.
 $('envBtn').addEventListener('click', () => {
     const shown = $('card-env').classList.toggle('hidden') === false;
     const btn = $('envBtn');
