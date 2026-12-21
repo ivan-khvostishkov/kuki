@@ -164,7 +164,7 @@
     "footer{text-align:center;padding:18px;font-size:.8rem;color:var(--muted)}footer a{color:var(--muted)}"
     "</style>"
     "<header><div class='brand'><h1>Kuki.Schmuki.Tisipuki://</h1><span class='sub'>@NoSocial.Net</span>"
-    "<span class='sub ver'>WebAssembly v1.28.0</span></div>"
+    "<span class='sub ver'>WebAssembly v1.29.0</span></div>"
     "<div class='acts'><a href='../'>JavaScript version</a><button id='pause' data-act='1'>Pause</button></div></header>"
     "<main>"
     "<div class='grid'>"
@@ -187,7 +187,7 @@
     "</div>"
     "<section class='card'><h2><span>Log (newest first)</span><span id='count'></span></h2><div class='scroll'><table>"
     "<thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th>"
-    "<th>sent B</th><th>read B</th><th>\ce\a3 sent KiB</th><th>\ce\a3 read KiB</th><th>queue</th></tr></thead><tbody id='logb'></tbody></table></div></section>"
+    "<th>sent B</th><th>read B</th><th>queue</th></tr></thead><tbody id='logb'></tbody></table></div></section>"
     "</main>"
     "<footer>Kuki.Schmuki.Tisipuki:// in WebAssembly: one hand-written <a href='kuki.wat'>kuki.wat</a>, assembled by the "
     "<a href='https://github.com/WebAssembly/spec' target='_blank' rel='noopener noreferrer'>WebAssembly reference interpreter</a> "
@@ -577,7 +577,7 @@
     (loop $cell
       (call $td) (call $tde)
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $cell (i32.lt_u (local.get $i) (i32.const 8))))
+      (br_if $cell (i32.lt_u (local.get $i) (i32.const 6))))
     (call $row (call $rowid (local.get $L) (local.get $seq)) (i32.const 0x10000) (i32.sub (global.get $op) (i32.const 0x10000)))
     (global.set $op (i32.const 0x10000))
     (call $probe (local.get $L) (local.get $seq)))
@@ -663,8 +663,6 @@
     (call $td) (call $fx (local.get $rtt) (i32.const 1)) (call $tde)
     (call $td) (call $s (i32.const 0x1290)) (call $ui (local.get $sent)) (call $tde)
     (call $td) (call $ui (local.get $read)) (call $tde)
-    (call $td) (call $s (i32.const 0x1290)) (call $fx (f64.div (f64.load offset=32 (local.get $a)) (f64.const 1024)) (i32.const 2)) (call $tde)
-    (call $td) (call $fx (f64.div (f64.load offset=40 (local.get $a)) (f64.const 1024)) (i32.const 2)) (call $tde)
     (call $td) (call $ui (i32.load offset=4 (local.get $a))) (call $tde)
     (call $flush (call $rowid (local.get $L) (local.get $seq)))
     (call $agg (local.get $L))

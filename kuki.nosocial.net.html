@@ -191,7 +191,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
    rely on print styles: apps that turn the report into a PDF (Acrobat, for one) lay it out with screen styles. */
 html.paged .scroll-x { overflow: visible; container-type: inline-size; }
 html.paged table { --fit: 31; font-size: clamp(6.5px, calc(100cqw / var(--fit)), 0.82rem); }
-html.paged #log { --fit: 84; }
+html.paged #log { --fit: 72; }
 html.paged th, html.paged td { padding: 0.15em 0.4em; }
 html.paged th { position: static; white-space: normal; vertical-align: bottom; }
 html.paged #log td:nth-child(4) { white-space: normal; overflow-wrap: anywhere; } /* a long IPv6 address takes two lines */
@@ -384,9 +384,9 @@ html.paged .serverip { overflow-wrap: anywhere; }
         <h2><span>Log (newest first)</span><span class="log-tools"><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
         <div class="scroll-x">
             <table id="log">
-                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>Σ sent KiB</th><th>Σ read KiB</th><th>queue</th><th>lat°, lon°</th><th>age s</th><th>Δ m</th></tr></thead>
+                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>queue</th><th>lat°, lon°</th><th>age s</th><th>Δ m</th></tr></thead>
                 <tbody></tbody>
-                <tfoot class="print-spacer"><tr><td colspan="15"></td></tr></tfoot>
+                <tfoot class="print-spacer"><tr><td colspan="13"></td></tr></tfoot>
             </table>
         </div>
     </section>
@@ -411,7 +411,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.28.0';
+const APP_VERSION = '1.29.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -457,8 +457,6 @@ performance.addEventListener && performance.addEventListener('resourcetimingbuff
 // ---------- helpers ----------
 const fmt = (v, d = 1) => (v == null || !isFinite(v)) ? '—' : v.toFixed(d);
 const fmtBytes = (n) => n >= 1048576 ? (n / 1048576).toFixed(2) + '\u00a0MiB' : n >= 10240 ? (n / 1024).toFixed(1) + '\u00a0KiB' : String(n);
-// Σ columns of the log: KiB (1024 bytes), the unit in the header.
-const kib = (n) => (n / 1024).toFixed(2);
 // The queue: attempts made for the lane's request that is not answered yet (the first one and every retry).
 // Zero once an attempt is answered. Its average over time is L, the number in system of queueing theory.
 // Paused time with an empty queue does not count, so a pause does not dilute it.
@@ -714,7 +712,7 @@ function addRow(lane, seq, when) {
     const sent = cell('');
     sent.append(...stamp(clock(when)));
     tr.append(sent, cell(lane.label, 'lane-' + lane.key), cell(String(seq)));
-    for (let i = 0; i < 12; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
+    for (let i = 0; i < 10; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
     logBody.prepend(tr);
     totalShown = totalRequests + 1;
     renderLogCount();
@@ -740,10 +738,8 @@ function fillRow(tr, lane, rec) {
     set(6, ms(rec.rtt));
     set(7, ['≈' + rec.sent, '']);
     set(8, [String(rec.read), '']);
-    set(9, ['≈' + kib(lane.sentBytes), '']);
-    set(10, [kib(lane.readBytes), '']);
-    set(11, [String(queueSize(lane)), '']);
-    fillLocation(td[12], td[13], td[14], td[0]);
+    set(9, [String(queueSize(lane)), '']);
+    fillLocation(td[10], td[11], td[12], td[0]);
     logStore.append(tr);
 }
 
@@ -822,16 +818,16 @@ const logStore = (() => {
         }
         logBody.append(frag);
     }
-    // Rows stored before v1.22.0: Σ cells with units, and age and accuracy in one "(12 s) ±5 m" cell.
+    // Rows stored by earlier versions: the running totals (Σ sent, Σ read, cells 9 and 10) are dropped, as the
+    // counters carry them; before v1.22.0 age and accuracy also shared one "(12 s) ±5 m" cell.
     function upgradeCells(c) {
-        if (c.length !== 14) return c;
+        if (c.length !== 14 && c.length !== 15) return c;
         c = c.map((x) => x.slice());
-        for (const i of [9, 10]) {
-            const m = /^(≈?)([\d.]+)(?:\u00a0(KiB|MiB))?$/.exec(c[i][0]);
-            if (m) c[i][0] = m[1] + kib(parseFloat(m[2]) * (m[3] === 'MiB' ? 1048576 : m[3] === 'KiB' ? 1024 : 1));
+        if (c.length === 14) {
+            const acc = /^\((\d+)\u00a0s\) ±(\d+)\u00a0m$/.exec(c[13][0]);
+            c.splice(13, 1, [acc ? acc[1] : c[13][0], c[13][1]], [acc ? acc[2] : '', c[13][1]]);
         }
-        const acc = /^\((\d+)\u00a0s\) ±(\d+)\u00a0m$/.exec(c[13][0]);
-        c.splice(13, 1, [acc ? acc[1] : c[13][0], c[13][1]], [acc ? acc[2] : '', c[13][1]]);
+        c.splice(9, 2);
         return c;
     }
     function start() {
