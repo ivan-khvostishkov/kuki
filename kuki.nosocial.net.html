@@ -127,7 +127,7 @@ a.iplink { color: inherit; text-decoration: none; border-bottom: 1px dotted var(
 a.iplink:hover { color: var(--accent); border-bottom-color: var(--accent); }
 .serverip { font-family: var(--mono); font-size: 0.7rem; line-height: 1.4; color: var(--text-2); margin-top: 6px; word-break: normal; overflow-wrap: anywhere; }
 .serverip a.iplink { white-space: nowrap; }
-.note { font-size: 0.8rem; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+.note { font-size: 0.8rem; color: var(--muted); margin-top: 6px; line-height: 1.4; min-height: 1.4em; } /* kept even when empty: a note appearing does not move the page */
 .badge { display: inline-block; font-size: 0.72rem; padding: 2px 8px; border-radius: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; }
 .badge.ok { background: rgba(21, 128, 61, 0.1); color: var(--ok); }
 .badge.warn { background: rgba(180, 83, 9, 0.1); color: var(--warn); }
@@ -329,13 +329,13 @@ html.paged .serverip { overflow-wrap: anywhere; }
         <div class="card" id="card-v6">
             <h2><span>IPv6 · <a class="hostlink" href="https://checkip.global.api.aws/" target="_blank" rel="noopener noreferrer" title="Open in a new tab, for example to check its certificate">https://checkip.global.api.aws/</a></span><span class="badge idle" data-role="fam">waiting</span></h2>
             <div class="myip pending" data-role="myip">…</div>
-            <div class="serverip" data-role="srv">server: resolving…</div>
+            <div class="serverip" data-role="srv"><div>server via 1.1.1.1: resolving…</div><div>server via 8.8.8.8: resolving…</div></div>
             <div class="note" data-role="note"></div>
         </div>
         <div class="card" id="card-v4">
             <h2><span>IPv4 · <a class="hostlink" href="https://checkip.amazonaws.com/" target="_blank" rel="noopener noreferrer" title="Open in a new tab, for example to check its certificate">https://checkip.amazonaws.com/</a></span><span class="badge idle" data-role="fam">waiting</span></h2>
             <div class="myip pending" data-role="myip">…</div>
-            <div class="serverip" data-role="srv">server: resolving…</div>
+            <div class="serverip" data-role="srv"><div>server via 1.1.1.1: resolving…</div><div>server via 8.8.8.8: resolving…</div></div>
             <div class="note" data-role="note"></div>
         </div>
     </section>
@@ -410,7 +410,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.31.0';
+const APP_VERSION = '1.32.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -576,7 +576,8 @@ function renderServer(lane) {
         const res = lane.dns[r.key];
         // Name the endpoint that answered: the IP when it worked, the hostname when only the fallback did.
         line.append(`server via ${res ? res.via : r.label}: `);
-        if (!res) line.append(`lookup failed (${lane.dnsType})`);
+        if (res === undefined) line.append('resolving…');
+        else if (!res) line.append(`lookup failed (${lane.dnsType})`);
         else if (!res.addrs.length) line.append(`no ${lane.dnsType} record`);
         else {
             res.addrs.forEach((ip, j) => { if (j) line.append(', '); line.append(ipLink(ip)); });
@@ -692,7 +693,7 @@ function updateIp(lane, ip) {
     else if (fam) setFam(lane, 'warn', `got IPv${fam}`);
     else setFam(lane, 'bad', 'unexpected reply');
     let msg = '';
-    if (lane.want === 6 && fam === 4) msg = 'No IPv6 path: the dual-stack host was reached over IPv4.';
+    if (lane.want === 6 && fam === 4) msg = 'No IPv6 path: reached over IPv4.';
     if (lane.ipChanges) msg += (msg ? ' ' : '') + `Your address changed ${lane.ipChanges}× since load.`;
     note.textContent = msg;
 }
@@ -896,11 +897,11 @@ function renderAgg() {
             tb.append(tr);
         }
         const q = queueStats(lane);
-        const loss = lane.done ? ((lane.timeouts + lane.errors) / lane.done * 100) : 0;
+        const loss = lane.done ? ((lane.timeouts + lane.errors) / lane.done * 100) : null; // nothing answered yet: no loss to show
         $('cnt-' + lane.key).innerHTML =
             `<span>sent <b>${lane.sent}</b></span><span>ok <b>${lane.ok}</b></span>` +
             `<span>timeout <b>${lane.timeouts}</b></span><span>error <b>${lane.errors}</b></span><span>retries <b>${lane.retries}</b></span>` +
-            `<span>loss <b>${loss.toFixed(2)}%</b></span><span>queue avg <b>${fmt(q.avg, 3)}</b> σ <b>${fmt(q.std, 3)}</b> min <b>${q.min ?? '—'}</b> max <b>${q.max ?? '—'}</b></span>` +
+            `<span>loss <b>${loss == null ? '—' : loss.toFixed(2) + '%'}</b></span><span>queue avg <b>${fmt(q.avg, 3)}</b> σ <b>${fmt(q.std, 3)}</b> min <b>${q.min ?? '—'}</b> max <b>${q.max ?? '—'}</b></span>` +
             `<span class="brk"></span><span>Σ sent <b>≈${fmtBytes(lane.sentBytes)}</b></span><span>Σ read <b>${fmtBytes(lane.readBytes)}</b></span>`;
         $('jit-' + lane.key).textContent = lane.jitter == null ? '—' : fmt(lane.jitter, 2) + '\u00a0ms';
         const r = lane.samples.rtt;
@@ -1407,6 +1408,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'kuki-updated') offerReload(); }); // files changed
 }
 setRunState();
+// The whole page is laid out, every figure a dash or a zero, before the first request goes out: nothing
+// appears, disappears or moves when the answers come in.
+renderAgg();
 tick();
 })();
 </script>

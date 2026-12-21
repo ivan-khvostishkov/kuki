@@ -103,7 +103,7 @@
   (data (i32.const 0x1520) "<span class='badge warn'>\00")
   (data (i32.const 0x1540) "<span class='badge bad'>\00")
   (data (i32.const 0x1560) "</span>\00")
-  (data (i32.const 0x1580) "No IPv6 path: the dual-stack host was reached over IPv4.\00")
+  (data (i32.const 0x1580) "No IPv6 path: reached over IPv4.\00")
   (data (i32.const 0x15c0) "Your address changed \00")
   (data (i32.const 0x15e0) "\c3\97 since load.\00")              ;; ×
   (data (i32.const 0x1600) "<span>sent <b>\00")
@@ -150,7 +150,7 @@
     ".card h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600;margin-bottom:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}"
     ".card h2 a{color:var(--accent);text-transform:none;letter-spacing:0;font-family:var(--mono);text-decoration:none}"
     ".myip{font-family:var(--mono);font-size:2.6rem;font-weight:700;overflow-wrap:anywhere;margin:4px 0 6px}.myip .long{font-size:1.6rem}"
-    ".myip a{color:inherit;text-decoration:none}.note{font-size:.85rem;color:var(--text-2)}"
+    ".myip a{color:inherit;text-decoration:none}.note{font-size:.85rem;color:var(--text-2);line-height:1.4;min-height:1.4em}"
     ".badge{font-size:.75rem;padding:2px 8px;border-radius:10px;text-transform:none;letter-spacing:0}"
     ".badge.ok{background:#e7f6ec;color:var(--ok)}.badge.warn{background:#fdf0e6;color:var(--warn)}.badge.bad{background:#fdecec;color:var(--bad)}"
     ".metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}@media(max-width:800px){.metrics{grid-template-columns:1fr 1fr}}"
@@ -164,7 +164,7 @@
     "footer{text-align:center;padding:18px;font-size:.8rem;color:var(--muted)}footer a{color:var(--muted)}"
     "</style>"
     "<header><div class='brand'><h1>Kuki.Schmuki.Tisipuki://</h1><span class='sub'>@NoSocial.Net</span>"
-    "<span class='sub ver'>WebAssembly v1.31.0</span></div>"
+    "<span class='sub ver'>WebAssembly v1.32.0</span></div>"
     "<div class='acts'><a href='../'>JavaScript version</a><button id='pause' data-act='1'>Pause</button></div></header>"
     "<main>"
     "<div class='grid'>"
