@@ -77,7 +77,7 @@ button.ghost .ico { fill: none; }
 #heartBtn.on, #heartBtn.on:hover { background: #e11d48; border-color: #e11d48; color: #fff; }
 #heartBtn.on.beat .ico { stroke: rgba(255, 255, 255, 0.25); }
 #log td.loc { text-align: right; white-space: nowrap; }
-#log td.loc a { color: var(--accent); text-decoration: none; }
+#log td.loc a, #log td.tz a { color: var(--accent); text-decoration: none; }
 #pauseBtn.paused .ico-play { display: inline; }
 .envgrid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 0.85rem; align-items: baseline; }
 .envgrid .k { color: var(--muted); }
@@ -282,7 +282,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
             with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
-        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped.
+        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. The age (s) links to the local time and time zone there, and the send time to a time zone converter set to that moment, both on timeanddate.com.
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Reports always include it.</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
@@ -395,7 +395,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.24.0';
+const APP_VERSION = '1.25.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -723,7 +723,7 @@ function fillRow(tr, lane, rec) {
     set(9, ['≈' + kib(lane.sentBytes), '']);
     set(10, [kib(lane.readBytes), '']);
     set(11, [String(queueSize(lane)), '']);
-    fillLocation(td[12], td[13], td[14]);
+    fillLocation(td[12], td[13], td[14], td[0]);
     logStore.append(tr);
 }
 
@@ -1128,8 +1128,11 @@ const geo = (() => {
     return { get: () => ({ fix, state, on: watchId != null }) };
 })();
 
+function extLink(href, text) {
+    return Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer', textContent: text });
+}
 // Where the request was made: the latest location fix, linked to Apple Maps.
-function fillLocation(td, ageTd, accTd) {
+function fillLocation(td, ageTd, accTd, sentTd) {
     const { fix, state: geoState, on } = geo.get();
     td.textContent = '';
     td.className = 'loc';
@@ -1144,7 +1147,14 @@ function fillLocation(td, ageTd, accTd) {
     // Shown rounded to 2 decimals (about 1 km); the map link keeps full precision.
     a.textContent = `${fix.lat.toFixed(2)}, ${fix.lon.toFixed(2)}`;
     // How old the fix is (s) and its error radius (m); the units are in the headers.
-    ageTd.textContent = String(age);
+    // The age links to the current local time and time zone at that spot, on timeanddate.com.
+    ageTd.append(extLink(`https://www.timeanddate.com/worldclock/@${fix.lat.toFixed(4)},${fix.lon.toFixed(4)}`, String(age)));
+    // The send time links to timeanddate's time zone converter, set to that moment in UTC; add the place there
+    // (the coordinates link shows it on the map).
+    const when = sentTd.textContent;
+    sentTd.textContent = '';
+    sentTd.className = 'tz';
+    sentTd.append(extLink(`https://www.timeanddate.com/worldclock/converter.html?iso=${when.slice(0, 19).replace(/[-:]/g, '')}&p1=1440`, when));
     accTd.textContent = String(Math.round(fix.acc));
     td.append(a);
 }
