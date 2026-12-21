@@ -76,6 +76,8 @@ button.ghost .ico { fill: none; }
 #heartBtn.on, #heartBtn.on:hover { background: #e11d48; border-color: #e11d48; color: #fff; }
 #heartBtn.on.beat .ico { stroke: rgba(255, 255, 255, 0.25); }
 #log td.loc { text-align: right; white-space: nowrap; }
+#gpxLink { color: inherit; text-decoration: none; }
+#gpxLink[href] { color: var(--accent); cursor: pointer; }
 #log td.loc a, #log td.tz a { color: var(--accent); text-decoration: none; }
 #pauseBtn.paused .ico-play { display: inline; }
 .envgrid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 0.85rem; align-items: baseline; }
@@ -297,7 +299,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
             with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
-        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. The age (s) links to the local time and time zone there, and the error radius (Δ m) to a time zone converter set to the moment the request was sent, both on timeanddate.com.
+        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The age (s) links to the local time and time zone there, and the error radius (Δ m) to a time zone converter set to the moment the request was sent, both on timeanddate.com.
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
@@ -383,7 +385,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
         <h2><span>Log (newest first)</span><span class="log-tools"><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
         <div class="scroll-x">
             <table id="log">
-                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>queue</th><th>lat°, lon°</th><th>age s</th><th>Δ m</th></tr></thead>
+                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>queue</th><th><a id="gpxLink" title="Download the route (GPX)">lat°, lon°</a></th><th>age s</th><th>Δ m</th></tr></thead>
                 <tbody></tbody>
                 <tfoot class="print-spacer"><tr><td colspan="13"></td></tr></tfoot>
             </table>
@@ -410,7 +412,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.34.0';
+const APP_VERSION = '1.35.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -820,6 +822,7 @@ const logStore = (() => {
             }
         }
         logBody.append(frag);
+        updateGpxLink();
     }
     // Rows stored by earlier versions: the running totals (Σ sent, Σ read, cells 9 and 10) are dropped, as the
     // counters carry them; before v1.22.0 age and accuracy also shared one "(12 s) ±5 m" cell.
@@ -877,6 +880,7 @@ $('clearLog').addEventListener('click', () => {
     totalRequests = totalShown = 0;
     startedAt = Date.now();
     logBody.textContent = '';
+    updateGpxLink(true);
     logStore.reset();
     heartbeat.idle(); // numbering starts again
     renderLogCount();
@@ -1174,6 +1178,7 @@ function fillLocation(td, ageTd, accTd, sentTd) {
     const when = sentTd.textContent;
     accTd.append(extLink(`https://www.timeanddate.com/worldclock/converter.html?iso=${when.slice(0, 19).replace(/[-:]/g, '')}&p1=1440`, String(Math.round(fix.acc))));
     td.append(a);
+    updateGpxLink();
 }
 
 // ---------- scheduler: anchored to start time so it does not drift ----------
@@ -1247,14 +1252,17 @@ function reportFile() {
     const doc = document.documentElement.cloneNode(true);
     doc.classList.add('snapshot');
     doc.classList.remove('foot-repeat');
+    // The route header link carries its GPX file inside the report, as a data: link that needs no script.
+    const gpx = doc.querySelector('#gpxLink');
+    if (gpx.hasAttribute('href')) { gpx.href = 'data:application/gpx+xml;charset=utf-8,' + encodeURIComponent(gpxText()); gpx.download = gpxName(); }
     doc.querySelectorAll('script:not(#footDetect), link[rel=manifest], link[rel=apple-touch-icon], #updateNote, .header-actions, footer, .iconbtn, #help:not(.open), #card-env.hidden')
         .forEach((el) => el.remove());
     const name = `${document.title}.html`;
     afterPrint();
     return new File(['<!DOCTYPE html>\n' + doc.outerHTML], name, { type: 'text/html' });
 }
-async function downloadReport() {
-    const file = reportFile();
+async function downloadReport() { await saveFile(reportFile()); }
+async function saveFile(file) {
     // A home-screen app on an iPhone has no downloads and no printing: hand the file to the share sheet instead.
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     if (standalone && navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -1269,6 +1277,56 @@ async function downloadReport() {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 $('downloadBtn').addEventListener('click', downloadReport);
+
+// ---------- route: the logged locations as a GPX track, for Wikiloc, Strava, Google Earth, OsmAnd and the like ----------
+// The "lat°, lon°" header becomes a download link once the log holds two located requests. The file is made
+// here from the log (full precision, from the map links) and never leaves the device unless you share it.
+var gpxReady = false;
+function updateGpxLink(reset) {
+    if (reset) gpxReady = false;
+    if (!gpxReady) gpxReady = logBody.querySelectorAll('td.loc a[href^="https://maps.apple.com/"]').length >= 2;
+    const a = $('gpxLink');
+    if (gpxReady) a.setAttribute('href', '#'); else a.removeAttribute('href');
+}
+function gpxName() { return `kuki-route-${new Date().toISOString().replace(/[:.]/g, '-')}.gpx`; }
+function gpxText() {
+    const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const pts = [];
+    for (const tr of logBody.rows) {
+        const a = tr.cells[10] && tr.cells[10].querySelector('a[href^="https://maps.apple.com/"]');
+        const m = a && /ll=(-?[\d.]+),(-?[\d.]+)/.exec(a.href);
+        if (!m) continue;
+        const http = tr.cells[4].textContent;
+        pts.push({ lat: m[1], lon: m[2], t: tr.cells[0].textContent, ok: /^2\d\d$/.test(http),
+            what: `${tr.cells[1].textContent} #${tr.cells[2].textContent} ${http}` });
+    }
+    pts.sort((x, y) => x.t < y.t ? -1 : x.t > y.t ? 1 : 0);
+    // Waypoints where a request timed out or failed: where the connection dropped.
+    const wpts = pts.filter((p) => !p.ok).map((p) =>
+        `  <wpt lat="${p.lat}" lon="${p.lon}"><time>${p.t}</time><name>${esc(p.what)}</name></wpt>`);
+    // The track: each new position once; a gap of over 5 minutes (another run) starts a new segment.
+    const segs = [];
+    let prev = null;
+    for (const p of pts) {
+        if (!prev || Date.parse(p.t) - Date.parse(prev.t) > 300000) segs.push([]);
+        else if (p.lat === prev.lat && p.lon === prev.lon) { prev = p; continue; }
+        segs[segs.length - 1].push(`      <trkpt lat="${p.lat}" lon="${p.lon}"><time>${p.t}</time></trkpt>`);
+        prev = p;
+    }
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Kuki.Schmuki.Tisipuki:// v${APP_VERSION}" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>Kuki.Schmuki.Tisipuki:// route</name><time>${new Date().toISOString()}</time></metadata>
+${wpts.join('\n')}${wpts.length ? '\n' : ''}  <trk><name>Kuki.Schmuki.Tisipuki:// route</name>
+${segs.map((sg) => `    <trkseg>\n${sg.join('\n')}\n    </trkseg>`).join('\n')}
+  </trk>
+</gpx>
+`;
+}
+$('gpxLink').addEventListener('click', (e) => {
+    e.preventDefault();
+    if (gpxReady) saveFile(new File([gpxText()], gpxName(), { type: 'application/gpx+xml' }));
+});
+updateGpxLink();
 
 // Browser card: hidden by default; hiding it leaves the live metrics on one screen, with the log below.
 $('envBtn').addEventListener('click', () => {
