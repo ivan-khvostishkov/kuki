@@ -45,7 +45,9 @@ permissions:
 jobs:
   dist:
     name: Assemble Amplify bundle
-    runs-on: ubuntu-latest
+    # Pinned: the OCaml packages the WebAssembly reference interpreter is built with (ocaml-nox, dune,
+    # menhir) are those of Ubuntu 24.04; ubuntu-latest moved on to 26.04, which no longer has ocaml-nox.
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
 
