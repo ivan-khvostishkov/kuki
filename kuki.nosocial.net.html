@@ -82,10 +82,12 @@ button.ghost .ico { fill: none; }
 .envgrid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 0.85rem; align-items: baseline; }
 .envgrid .k { color: var(--muted); }
 .envgrid .v { font-family: var(--mono); overflow-wrap: anywhere; color: var(--text); }
-/* One line that shrinks to fit its column: --chars is its length, and a monospace character is about 0.6em wide. */
+/* Shrinks to fit its column on one line (--chars is its length; a monospace character is about 0.6em wide), but never
+   below a readable 0.65rem: on narrow screens it wraps onto two or three lines instead. */
 #envUa, #envCerts { container-type: inline-size; min-width: 0; }
-.fit1 { display: block; white-space: nowrap; font-size: 0.6rem; font-size: min(1em, calc(100cqw / (var(--chars) * 0.61))); }
-.certmeta { color: var(--muted); }
+.fit1 { display: block; overflow-wrap: anywhere; font-size: 0.65rem; font-size: clamp(0.65rem, calc(100cqw / (var(--chars) * 0.61)), 1em); }
+/* The dates move to the next line as a whole, after the serial number. */
+.certmeta { color: var(--muted); display: inline-block; overflow-wrap: normal; }
 .envgrid .v.prose { font-family: inherit; color: var(--text-2); word-break: normal; overflow-wrap: break-word; }
 .envgrid .v.zero { color: var(--ok); }
 .envgrid .v.nonzero { color: var(--warn); }
@@ -393,7 +395,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.23.0';
+const APP_VERSION = '1.24.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1278,7 +1280,7 @@ function storageSummary(getStore) {
         return null; // blocked or unavailable (some browsers on file://)
     }
 }
-// A line of monospace text that shrinks to fit the width of its cell, from its length in characters.
+// Monospace text that shrinks to fit the width of its cell on one line, from its length in characters, down to a floor.
 function fitLine(...parts) {
     const el = document.createElement('span');
     el.className = 'fit1';
@@ -1351,8 +1353,8 @@ const CERTS_RECORDED = '2026-12-11';
         line.append(c.certs.length > 1 ? ': any one of' : ':');
         for (const cert of c.certs) {
             const meta = Object.assign(document.createElement('span'), {
-                className: 'certmeta', textContent: ` (recorded ${CERTS_RECORDED}, valid till ${cert.until})` });
-            line.append(fitLine(cert.serial, meta));
+                className: 'certmeta', textContent: `(recorded ${CERTS_RECORDED}, valid till ${cert.until})` });
+            line.append(fitLine(cert.serial, ' ', meta));
         }
         el.append(line);
     }
