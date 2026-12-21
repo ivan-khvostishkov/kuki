@@ -164,7 +164,7 @@
     "footer{text-align:center;padding:18px;font-size:.8rem;color:var(--muted)}footer a{color:var(--muted)}"
     "</style>"
     "<header><div class='brand'><h1>Kuki.Schmuki.Tisipuki://</h1><span class='sub'>@NoSocial.Net</span>"
-    "<span class='sub ver'>WebAssembly v1.33.0</span></div>"
+    "<span class='sub ver'>WebAssembly v1.34.0</span></div>"
     "<div class='acts'><a href='../'>JavaScript version</a><button id='pause' data-act='1'>Pause</button></div></header>"
     "<main>"
     "<div class='grid'>"
