@@ -144,6 +144,9 @@ tbody tr:hover { background: var(--surface-hover); }
 .counters { display: flex; flex-wrap: wrap; gap: 6px 16px; font-family: var(--mono); font-size: 0.82rem; color: var(--text-2); margin-top: 10px; }
 .counters b { color: var(--text); }
 .counters .brk { flex-basis: 100%; height: 0; }
+.reflight { margin-top: 10px; font-size: 0.75rem; color: var(--muted); line-height: 1.5; }
+.reflight b { font-family: var(--mono); color: var(--text-2); font-weight: 600; }
+.reflight a { color: var(--accent); text-decoration: none; }
 .jitter { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .metric .label { font-size: 0.78rem; color: var(--muted); }
 .metric .value { font-family: var(--mono); font-size: 1.3rem; font-weight: 700; }
@@ -352,6 +355,10 @@ html.paged .serverip { overflow-wrap: anywhere; }
             <div class="metric"><div class="label">IPv6 RTT jitter (RFC 3550)</div><div class="value" id="jit-v6">—</div><div class="sub" id="jitm-v6">&nbsp;</div></div>
             <div class="metric"><div class="label">IPv4 RTT jitter (RFC 3550)</div><div class="value" id="jit-v4">—</div><div class="sub" id="jitm-v4">&nbsp;</div></div>
         </div>
+        <!-- Reference latencies, for reading the measured ones: the least time light in vacuum (c = 299,792.458 km/s) needs. -->
+        <div class="reflight">light, at least: around the equator (40,075&nbsp;km) <b>133.7&nbsp;ms</b> ·
+            to a geostationary satellite (35,786&nbsp;km up, <a href="https://maps.apple.com/?ll=0,19.2&amp;q=Astra%2019.2%C2%B0E" target="_blank" rel="noopener noreferrer">Astra 19.2°E</a>)
+            <b>119.4&nbsp;ms</b>, a request and answer relayed by it <b>477.5&nbsp;ms</b></div>
     </section>
 
     <section class="grid2">
@@ -413,7 +420,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.37.0';
+const APP_VERSION = '1.38.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
