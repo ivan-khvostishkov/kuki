@@ -436,7 +436,9 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
             <div class="k">Cookies, this site</div><div class="v" id="envCookies">—</div>
             <div class="k">Local storage</div><div class="v" id="envLocal">—</div>
             <div class="k">Session storage</div><div class="v" id="envSession">—</div>
-            <div class="k">Other site data (IndexedDB, Cache API)</div><div class="v" id="envQuota">—</div>
+            <div class="k">IndexedDB (the stored log)</div><div class="v" id="envIdb">—</div>
+            <div class="k">Cache API (app files, for offline)</div><div class="v" id="envCache">—</div>
+            <div class="k">Site data, browser estimate</div><div class="v" id="envQuota">—</div>
             <div class="k">Service workers</div><div class="v" id="envSw">—</div>
             <div class="k">Cookies sent to checkip</div><div class="v zero">none (requests use credentials: omit)</div>
             <div class="k">TLS certificate serial number</div><div class="v" id="envCerts">—</div>
@@ -474,7 +476,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.48.0';
+const APP_VERSION = '1.49.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -837,7 +839,7 @@ function fillRow(tr, lane, rec) {
 const logStore = (() => {
     const LEGACY = 'kuki.log', DB = 'kuki', STORE = 'log';
     const box = $('persistBox');
-    let db = null, rows = 0, full = false;
+    let db = null, rows = 0, full = false, records = 0, bytes = 0;  // records and bytes: what is stored, roughly
     let early = [];  // rows written before the start-up check knows whether persist is on
     const api = { on: false };
     const idb = window.indexedDB || null;
@@ -857,6 +859,7 @@ const logStore = (() => {
         try {
             const tx = db.transaction(STORE, 'readwrite');
             tx.objectStore(STORE).add(item);
+            records++; bytes += JSON.stringify(item).length;
             tx.onabort = tx.onerror = () => { if (tx.error && tx.error.name === 'QuotaExceededError') { full = true; renderLogCount(); } };
         } catch (e) { full = true; }
     }
@@ -875,12 +878,13 @@ const logStore = (() => {
     api.reset = () => {
         removeLegacy();
         if (!api.on || !db) return;
-        rows = 0; full = false;
+        rows = 0; full = false; records = 0; bytes = 0;
         try { store('readwrite').clear(); } catch (e) { /* closed */ }
         markStart();
     };
     // A mark's colour, chosen after the row was stored: one more record, applied on restore (the latest wins).
     api.recolor = (ts, colour) => { if (api.on || early) write({ m: ts, k: colour }); };
+    api.size = () => ({ records, bytes });
     api.status = () => full ? `${rows}\u00a0stored, storage full` : `${rows}\u00a0stored`;
     api.append = (tr) => {
         if (!api.on && !early) return;
@@ -939,7 +943,7 @@ const logStore = (() => {
         return c;
     }
     async function stop() {
-        api.on = false; early = null; rows = 0; full = false;
+        api.on = false; early = null; rows = 0; full = false; records = 0; bytes = 0;
         if (db) { db.close(); db = null; }
         removeLegacy();
         try { await req(idb.deleteDatabase(DB)); } catch (e) { /* nothing to delete */ }
@@ -964,6 +968,7 @@ const logStore = (() => {
             removeLegacy();
         }
         if (!items.length) { await stop(); return; } // an empty leftover: persist was off
+        records = items.length; bytes = items.reduce((n, it) => n + JSON.stringify(it).length, 0);
         restore(items);
         api.on = true;
         box.checked = true;
@@ -978,7 +983,7 @@ const logStore = (() => {
         if (box.checked) {
             if (confirm('Save the log in this browser\'s storage, so it survives restarts?')) {
                 try {
-                    early = null; rows = 0; full = false;
+                    early = null; rows = 0; full = false; records = 0; bytes = 0;
                     db = db || await open();
                     await req(store('readwrite').clear());
                     removeLegacy();
@@ -1693,12 +1698,35 @@ async function renderEnv() {
     try {
         const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
         if (est) {
-            stored += est.usage ? 1 : 0;
             const used = est.usage || 0;
             setEnv('envQuota', est.quota ? `${sz(used)} of ${sz(est.quota)} (${sz(Math.max(0, est.quota - used))} free)` : `${sz(used)} used`, used);
         }
         else setEnv('envQuota', 'not available here');
     } catch (e) { setEnv('envQuota', 'not available here'); }
+    // Measured apart, so you can tell whether the stored log is really gone: browsers lump them together in
+    // the estimate above (and only some break it down).
+    try {
+        const names = window.indexedDB && indexedDB.databases ? (await indexedDB.databases()).map((d) => d.name) : null;
+        const log = logStore.size();
+        const hasLog = names ? names.includes('kuki') : logStore.on;
+        const parts = [];
+        if (hasLog) parts.push(`kuki: ${log.records}\u00a0records, ≈${sz(log.bytes)}`);
+        const others = names ? names.filter((n) => n !== 'kuki') : [];
+        if (others.length) parts.push(`also ${others.join(', ')}`);
+        stored += parts.length;
+        setEnv('envIdb', parts.length ? parts.join(' · ') : 'none', parts.length);
+    } catch (e) { setEnv('envIdb', 'not available here'); }
+    try {
+        if (!window.caches) throw new Error('none');
+        let files = 0, bytes = 0;
+        const keys = await caches.keys();
+        for (const k of keys) {
+            const c = await caches.open(k);
+            for (const rq of await c.keys()) { const res = await c.match(rq); if (res) { files++; bytes += (await res.blob()).size; } }
+        }
+        stored += keys.length;
+        setEnv('envCache', keys.length ? `${keys.join(', ')}: ${files}\u00a0files, ${sz(bytes)}` : 'none', keys.length);
+    } catch (e) { setEnv('envCache', 'not available here'); }
     try {
         const regs = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : null;
         if (regs) { stored += regs.length; setEnv('envSw', `${regs.length}\u00a0registered`, regs.length); }
