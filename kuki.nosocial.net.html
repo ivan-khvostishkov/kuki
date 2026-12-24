@@ -129,7 +129,8 @@ main { flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 20px; d
 .myip.pending { color: var(--muted); }
 a.hostlink { color: var(--accent); text-transform: none; letter-spacing: 0; font-family: var(--mono); text-decoration: none; }
 a.hostlink:hover { text-decoration: underline; }
-a.iplink { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--border); }
+a.iplink, a.tzlink { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--border); }
+a.tzlink:hover { color: var(--accent); border-bottom-color: var(--accent); }
 a.iplink:hover { color: var(--accent); border-bottom-color: var(--accent); }
 .serverip { font-family: var(--mono); font-size: 0.7rem; line-height: 1.4; color: var(--text-2); margin-top: 6px; word-break: normal; overflow-wrap: anywhere; }
 .serverip a.iplink { white-space: nowrap; }
@@ -328,6 +329,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
         <ul>
             <li><b>response</b>: time to the first byte of the response.</li>
             <li><b>rtt</b>: time to the last byte of the response.</li>
+            <li><b>sent at</b>: links to a time zone converter set to that moment (timeanddate.com).</li>
         </ul>
         <p>Each request has a 2&nbsp;s connect timeout plus a 2&nbsp;s response timeout, so it is cut off after 4&nbsp;s. A request that
             times out or fails counts as 4000&nbsp;ms in every phase it did not finish, so the aggregates show the loss instead of hiding it.
@@ -345,7 +347,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
             with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
-        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The log header shows the latest speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative). <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). The age (s) links to the local time and time zone there, and the error radius (Δ m) to a time zone converter set to the moment the request was sent, both on timeanddate.com.
+        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The log header shows the latest speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative). <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). The age (s) links to the local time and time zone there, on timeanddate.com.
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
         <p><b>mark</b> (above the log) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a <b>mark</b> row at that exact moment (tap the row to give it a colour), with the location when it is on (a waypoint in the GPX); its <b>rtt</b> is that ±N, the device's own lane: CPU, memory, UI.</p>
@@ -477,7 +479,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.52.0';
+const APP_VERSION = '1.53.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -799,10 +801,18 @@ function cell(text, cls) {
 }
 // A timestamp that may break after the date (only where a report is too narrow for it on one line).
 const stamp = (iso) => { const i = iso.indexOf('T') + 1; return i ? [iso.slice(0, i), document.createElement('wbr'), iso.slice(i)] : [iso]; };
+// The send time links to timeanddate's time zone converter, set to that moment in UTC, on every row.
+function tzLink(iso) {
+    const a = extLink(`https://www.timeanddate.com/worldclock/converter.html?iso=${iso.slice(0, 19).replace(/[-:]/g, '')}&p1=1440`, '');
+    a.className = 'tzlink';
+    a.title = 'This moment in other time zones (timeanddate.com)';
+    a.append(...stamp(iso));
+    return a;
+}
 function addRow(lane, seq, when) {
     const tr = document.createElement('tr');
     const sent = cell('');
-    sent.append(...stamp(clock(when)));
+    sent.append(tzLink(clock(when)));
     tr.append(sent, cell(lane.label, 'lane-' + lane.key), cell(String(seq)));
     for (let i = 0; i < 12; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
     logBody.prepend(tr);
@@ -931,6 +941,7 @@ const logStore = (() => {
                     const td = cell(href ? '' : text, cls);
                     if (tr.cells.length === 3 && /^[0-9a-f]*:[0-9a-f:.]*/i.test(text)) td.classList.add('ip6'); // rows stored before v1.50.0
                     if (href && href.startsWith('https://bgp.he.net/ip/')) ipCell(td, text);
+                    else if (href && href.startsWith('https://www.timeanddate.com/worldclock/converter.html') && tr.cells.length === 0) td.append(tzLink(text));
                     else if (href) td.append(Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer', textContent: text }));
                     tr.append(td);
                 }
@@ -1395,10 +1406,7 @@ function fillLocation(td, ageTd, accTd, sentTd) {
     // How old the fix is (s) and its error radius (m); the units are in the headers.
     // The age links to the current local time and time zone at that spot, on timeanddate.com.
     ageTd.append(extLink(`https://www.timeanddate.com/worldclock/@${fix.lat.toFixed(4)},${fix.lon.toFixed(4)}`, String(age)));
-    // The error radius links to timeanddate's time zone converter, set to the moment the request was sent (UTC);
-    // add the place there (the coordinates link shows it on the map).
-    const when = sentTd.textContent;
-    accTd.append(extLink(`https://www.timeanddate.com/worldclock/converter.html?iso=${when.slice(0, 19).replace(/[-:]/g, '')}&p1=1440`, String(Math.round(fix.acc))));
+    accTd.textContent = String(Math.round(fix.acc));
     td.append(a);
     updateGpxLink();
 }
@@ -1562,7 +1570,7 @@ function paintMark(tr, colour) {
         const when = new Date(performance.timeOrigin + e.timeStamp);
         const tr = document.createElement('tr');
         const sent = cell('', 'lane-mark');
-        sent.append(...stamp(clock(when)));
+        sent.append(tzLink(clock(when)));
         tr.append(sent, cell('mark', 'lane-mark'));
         for (let i = 0; i < 13; i++) tr.append(cell(''));
         // The mark lane measures the device itself (CPU, memory, UI): its rtt is the time between the clock's
