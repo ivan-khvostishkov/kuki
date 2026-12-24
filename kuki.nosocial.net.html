@@ -347,7 +347,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
             with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
-        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The log header shows the latest speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative). <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). The age (s) links to the local time and time zone there, on timeanddate.com.
+        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to the local time and time zone there (timeanddate.com; copy the place from there, or download the GPX, for a map), so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The log header shows the latest speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative). <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). 
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
         <p><b>mark</b> (above the log) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a <b>mark</b> row at that exact moment (tap the row to give it a colour), with the location when it is on (a waypoint in the GPX); its <b>rtt</b> is that ±N, the device's own lane: CPU, memory, UI.</p>
@@ -479,7 +479,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.53.0';
+const APP_VERSION = '1.54.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1287,7 +1287,7 @@ const heartbeat = (() => {
 // ---------- location (pin button, off by default) ----------
 // Turning it on asks the browser for the location; the request is made right in the tap, which is what
 // iPhones need to show the permission prompt. Every request then logs where it was made, linked to
-// Apple Maps. The location never leaves this page.
+// timeanddate.com's local time there. The location never leaves this page.
 const geo = (() => {
     let watchId = null, fix = null, state = 'off';
     const btn = $('pinBtn');
@@ -1324,8 +1324,8 @@ function extLink(href, text) {
 // noise) gives distance over time. None within 5 minutes: a dash (not moving measurably, or no fixes).
 function fixOf(tr) {
     const c = tr.cells;
-    const a = c.length > 12 && c[10].querySelector('a[href^="https://maps.apple.com/"]');
-    const m = a && /ll=(-?[\d.]+),(-?[\d.]+)/.exec(a.href);
+    const a = c.length > 12 && c[10].querySelector(LOC_LINK);
+    const m = a && LOC_RE.exec(a.href);
     const age = m && parseFloat(c[11].textContent), acc = m && parseFloat(c[12].textContent);
     if (!m || !isFinite(age) || !isFinite(acc)) return null;
     return { lat: +m[1], lon: +m[2], acc, t: Date.parse(c[0].textContent) - age * 1000 };
@@ -1387,7 +1387,11 @@ function fillAltitude(td) {
     // The accuracy first, so the altitudes line up on the right.
     td.textContent = fix.alt == null ? '—' : `${fix.altAcc != null ? `±${Math.round(fix.altAcc)} ` : ''}${Math.round(fix.alt)}`;
 }
-// Where the request was made: the latest location fix, linked to Apple Maps.
+// The location cell's link carries the fix at full precision: timeanddate.com's local time there (Apple Maps
+// in rows stored before v1.54.0). Speed and the GPX read the coordinates from it.
+const LOC_LINK = 'a[href^="https://maps.apple.com/"], a[href^="https://www.timeanddate.com/worldclock/@"]';
+const LOC_RE = /(?:ll=|worldclock\/@)(-?[\d.]+),(-?[\d.]+)/;
+// Where the request was made: the latest location fix, linked to the local time and time zone there.
 function fillLocation(td, ageTd, accTd, sentTd) {
     const { fix, state: geoState, on } = geo.get();
     td.textContent = '';
@@ -1396,16 +1400,16 @@ function fillLocation(td, ageTd, accTd, sentTd) {
     if (!on) { td.append(geoState === 'off' ? '—' : geoState); td.classList.add('na'); return; }
     if (!fix) { td.append(geoState); td.classList.add('pend'); return; }
     const a = document.createElement('a');
-    a.href = `https://maps.apple.com/?ll=${fix.lat},${fix.lon}&q=${encodeURIComponent(`${fix.lat},${fix.lon}`)}`;
+    a.href = `https://www.timeanddate.com/worldclock/@${fix.lat},${fix.lon}`;
+    a.title = 'Local time and time zone here (timeanddate.com)';
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
     // How old the fix was when the request went out: "sent at" minus the age is when the fix was taken.
     const age = Math.round((Date.parse(sentTd.textContent) - fix.t) / 1000);
-    // Shown rounded to 2 decimals (about 1 km); the map link keeps full precision.
+    // Shown rounded to 2 decimals (about 1 km); the link keeps full precision.
     a.textContent = `${fix.lat.toFixed(2)}, ${fix.lon.toFixed(2)}`;
     // How old the fix is (s) and its error radius (m); the units are in the headers.
-    // The age links to the current local time and time zone at that spot, on timeanddate.com.
-    ageTd.append(extLink(`https://www.timeanddate.com/worldclock/@${fix.lat.toFixed(4)},${fix.lon.toFixed(4)}`, String(age)));
+    ageTd.textContent = String(age);
     accTd.textContent = String(Math.round(fix.acc));
     td.append(a);
     updateGpxLink();
@@ -1591,7 +1595,7 @@ function paintMark(tr, colour) {
 var gpxReady = false;
 function updateGpxLink(reset) {
     if (reset) gpxReady = false;
-    if (!gpxReady) gpxReady = logBody.querySelectorAll('td.loc a[href^="https://maps.apple.com/"]').length >= 2;
+    if (!gpxReady) gpxReady = logBody.querySelectorAll('td.loc :is(' + LOC_LINK + ')').length >= 2;
     const a = $('gpxLink');
     if (gpxReady) a.setAttribute('href', '#'); else a.removeAttribute('href');
 }
@@ -1600,8 +1604,8 @@ function gpxText() {
     const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const pts = [];
     for (const tr of logBody.rows) {
-        const a = tr.cells[10] && tr.cells[10].querySelector('a[href^="https://maps.apple.com/"]');
-        const m = a && /ll=(-?[\d.]+),(-?[\d.]+)/.exec(a.href);
+        const a = tr.cells[10] && tr.cells[10].querySelector(LOC_LINK);
+        const m = a && LOC_RE.exec(a.href);
         if (!m) continue;
         const http = tr.cells[4].textContent;
         const ele = tr.cells[14] ? parseFloat(tr.cells[14].textContent.replace(/±\s*\d+/, '').trim()) : NaN; // "±9 352" (or "352 ±9" before v1.51.0)
