@@ -443,7 +443,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
         <h2><span class="log-title">Log (newest first) <button id="markBtn" type="button" class="markbtn" title="Add a marker row at this moment (location included when on)">mark</button></span><span class="log-tools"><span id="motion"></span><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
         <div class="scroll-x">
             <table id="log">
-                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>queue</th><th><a id="gpxLink" title="Download the route (GPX)">lat°, lon°</a></th><th>age s</th><th>Δ m</th><th>km/h</th><th>alt m</th></tr></thead>
+                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>IP</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>queue</th><th><a id="gpxLink" title="Download the route (GPX)">lat°, lon°</a></th><th>age s</th><th>Δ m</th><th>km/h</th><th>alt m</th></tr></thead>
                 <tbody></tbody>
                 <tfoot class="print-spacer"><tr><td colspan="15"></td></tr></tfoot>
             </table>
@@ -470,7 +470,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.44.0';
+const APP_VERSION = '1.45.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -496,7 +496,7 @@ for (const [key, lane] of Object.entries(LANES)) {
         samples: { response: [], rtt: [] },
         ok: 0, timeouts: 0, errors: 0, done: 0,
         sentBytes: 0, readBytes: 0,
-        lastIp: null, ipChanges: 0, ipSeen: new Set(), dnsChanges: 0, dnsSeen: new Set(), dnsSets: {},
+        lastIp: null, ipChanges: 0, ipSeen: new Set(), dnsSeen: new Set(),
         jitter: null, prevRtt: null,
         dnsAddrs: null, qi: 0
     });
@@ -608,19 +608,13 @@ function setFam(lane, cls, text) {
 
 // ---------- DNS: what the two resolvers answer for each checkip host (the DNS lanes ask every second) ----------
 const RESOLVERS = [{ key: 'cf', label: '1.1.1.1' }, { key: 'google', label: '8.8.8.8' }];
-// A resolver's answer counts as changed when it is a different set of addresses than it gave last time; the
-// order does not matter (round robin). Every address ever seen counts once: more than one answer shows means
-// the host has more addresses than any single answer lists.
+// Every address the resolvers ever returned counts once: more than one answer shows means the host has more
+// addresses than any single answer lists (the answers rotate all the time, so changes are not counted).
 function applyDns(ipLane, rkey, via, addrs) {
     ipLane.dns = ipLane.dns || {};
     if (addrs) {
         ipLane.dnsAt = Date.now();
-        if (addrs.length) {
-            const set = [...new Set(addrs)].sort().join(' ');
-            if (ipLane.dnsSets[rkey] != null && ipLane.dnsSets[rkey] !== set) ipLane.dnsChanges++;
-            ipLane.dnsSets[rkey] = set;
-            addrs.forEach((x) => ipLane.dnsSeen.add(x));
-        }
+        addrs.forEach((x) => ipLane.dnsSeen.add(x));
         ipLane.dns[rkey] = { addrs, via };
     } else if (!ipLane.dns[rkey]) ipLane.dns[rkey] = null; // failed, and nothing earlier to keep showing
     renderServer(ipLane);
@@ -695,7 +689,8 @@ async function probe(lane) {
             try {
                 const typeNum = q.dnsType === 'A' ? 1 : 28;
                 rec.addrs = (JSON.parse(rec.ip).Answer || []).filter((x) => x.type === typeNum).map((x) => x.data);
-                rec.ip = `${q.dnsType} ×${rec.addrs.length}`;
+                // The first address, and how many more came with it: "52.0.0.1 +7" is eight in all.
+                rec.ip = rec.addrs.length ? rec.addrs[0] + (rec.addrs.length > 1 ? ` +${rec.addrs.length - 1}` : '') : `no ${q.dnsType}`;
             } catch (e) { rec.outcome = 'err'; rec.ip = 'not a DNS answer'; }
         }
     } catch (e) {
@@ -777,7 +772,7 @@ function renderNote(lane) {
     const parts = [`ip age ${ago(lane.okAt)}`, `dns age ${ago(lane.dnsAt)}`];
     if (lane.noV6) parts.push('no IPv6 path');
     if (lane.ipChanges) parts.push(`ip changed ${lane.ipChanges}× (${lane.ipSeen.size} seen)`);
-    if (lane.dnsChanges) parts.push(`dns changed ${lane.dnsChanges}× (${lane.dnsSeen.size} seen)`);
+    if (lane.dnsSeen.size) parts.push(`dns ${lane.dnsSeen.size} seen`);
     lane.card.querySelector('[data-role=note]').textContent = parts.join(' · ');
 }
 
@@ -960,7 +955,7 @@ $('clearLog').addEventListener('click', () => {
         Object.assign(lane, {
             seq: 0, pending: null, inflight: 0, sent: 0, retries: 0, samples: { response: [], rtt: [] },
             ok: 0, timeouts: 0, errors: 0, done: 0, sentBytes: 0, readBytes: 0,
-            ipChanges: 0, ipSeen: new Set(), dnsChanges: 0, dnsSeen: new Set(), dnsSets: {}, jitter: null, prevRtt: null, qArea: 0, qArea2: 0, qTime: 0, qMin: null, qMax: null, qAt: performance.now()
+            ipChanges: 0, ipSeen: new Set(), dnsSeen: new Set(), jitter: null, prevRtt: null, qArea: 0, qArea2: 0, qTime: 0, qMin: null, qMax: null, qAt: performance.now()
         });
         if (lane.kind === 'ip') renderNote(lane);
     }
