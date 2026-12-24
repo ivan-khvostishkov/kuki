@@ -69,6 +69,10 @@ button.ghost .ico { fill: none; }
 #envBtn.on, #envBtn.on:hover { color: var(--accent); border-color: var(--accent); background: #eff6ff; }
 /* Like the help: a report or printout carries the Browser card only if it is shown. */
 #card-env.hidden { display: none; }
+#card-env { scroll-margin-top: 12px; }
+#card-env.flash { animation: flash 1.6s ease-out; }
+@keyframes flash { 0%, 40% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+@media print { #card-env.flash { animation: none; } }
 #pinBtn.on .ico { fill: var(--accent); }
 /* Heart: its outline blinks with every poll while running; pressed (sound on) it sits on red. */
 #heartBtn .ico { transition: stroke 0.2s ease-out; }
@@ -470,7 +474,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.46.0';
+const APP_VERSION = '1.47.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1613,6 +1617,14 @@ $('envBtn').addEventListener('click', () => {
     btn.classList.toggle('on', shown);
     btn.setAttribute('aria-pressed', String(shown));
     btn.title = shown ? 'Browser card: shown' : 'Browser card: hidden';
+    // It opens below the aggregates, out of sight on a phone: bring it into view and outline it for a moment.
+    if (shown) {
+        const card = $('card-env');
+        card.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        card.classList.remove('flash');
+        void card.offsetWidth; // restart the outline animation
+        card.classList.add('flash');
+    }
 });
 
 $('helpBtn').addEventListener('click', () => {
