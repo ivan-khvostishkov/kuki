@@ -326,7 +326,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
         <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The log header shows the latest speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative). <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). The age (s) links to the local time and time zone there, and the error radius (Δ m) to a time zone converter set to the moment the request was sent, both on timeanddate.com.
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
-        <p><b>mark</b> (above the log) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a <b>mark</b> row at that exact moment, with the location when it is on (a waypoint in the GPX).</p>
+        <p><b>mark</b> (above the log) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a <b>mark</b> row at that exact moment, with the location when it is on (a waypoint in the GPX); its <b>rtt</b> is that ±N, the device's own lane: CPU, memory, UI.</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
             Local storage stays empty unless you turn on <b>persist</b> (the storage button): then the log is kept there under one key, <code>kuki.log</code>, and survives restarts; turn it off to remove it. The bin button next to it clears the log and all metrics.
             Anything else the Browser card counts was put there by you or a browser extension. To look yourself:</p>
@@ -453,7 +453,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.41.0';
+const APP_VERSION = '1.42.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -504,7 +504,7 @@ performance.addEventListener && performance.addEventListener('resourcetimingbuff
 
 // ---------- helpers ----------
 const fmt = (v, d = 1) => (v == null || !isFinite(v)) ? '—' : v.toFixed(d);
-const fmtBytes = (n) => n >= 1048576 ? (n / 1048576).toFixed(2) + '\u00a0MiB' : n >= 10240 ? (n / 1024).toFixed(1) + '\u00a0KiB' : String(n);
+const fmtBytes = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(2) + '\u00a0GiB' : n >= 1048576 ? (n / 1048576).toFixed(2) + '\u00a0MiB' : n >= 10240 ? (n / 1024).toFixed(1) + '\u00a0KiB' : String(n);
 // The queue: the lane's attempts in flight right now. An attempt joins it when sent and leaves when it is
 // answered, times out or fails, so a retry of the same request is the same request going in again. It grows
 // only when attempts overlap (each may wait up to 4 s, a retry goes out every second). Its average over time is
@@ -526,6 +526,7 @@ function queueStats(lane) {
     const avg = lane.qArea / lane.qTime;
     return { avg, std: Math.sqrt(Math.max(0, lane.qArea2 / lane.qTime - avg * avg)), min: lane.qMin, max: lane.qMax };
 }
+const sz = (n) => { const t = fmtBytes(n); return /\d$/.test(t) ? t + '\u00a0B' : t; }; // a size, always with its unit
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 // ISO 8601 in UTC, e.g. 2026-12-11T14:46:50.164Z
 const clock = (d) => d.toISOString();
@@ -1419,22 +1420,26 @@ $('downloadBtn').addEventListener('click', downloadReport);
 // press (the event's own timestamp), without lane, address or HTTP data, but with location, speed and altitude.
 (() => {
     const btn = $('markBtn');
-    let last = null;
+    let last = null, dt = null;
     const draw = (now) => {
-        const dt = last == null ? null : now - last;
+        dt = last == null ? null : now - last;
         last = now;
         const t = new Date(performance.timeOrigin + now).toISOString().slice(11, 23);
-        btn.textContent = `mark ${t} ±${dt == null ? '—' : Math.round(dt)}\u00a0ms`;
+        // Three digits, padded with figure spaces (as wide as a digit), so the button keeps its width.
+        btn.textContent = `mark ${t} ±${(dt == null ? '—' : String(Math.round(dt))).padStart(3, '\u2007')}\u00a0ms`;
         requestAnimationFrame(draw);
     };
     requestAnimationFrame(draw);
     btn.addEventListener('click', (e) => {
         const when = new Date(performance.timeOrigin + e.timeStamp);
         const tr = document.createElement('tr');
-        const sent = cell('');
+        const sent = cell('', 'lane-mark');
         sent.append(...stamp(clock(when)));
         tr.append(sent, cell('mark', 'lane-mark'));
         for (let i = 0; i < 13; i++) tr.append(cell(''));
+        // The mark lane measures the device itself (CPU, memory, UI): its rtt is the time between the clock's
+        // last two redraws, the accuracy of this mark.
+        tr.children[6].textContent = dt == null ? '—' : dt.toFixed(1);
         logBody.prepend(tr);
         const td = tr.children;
         fillLocation(td[10], td[11], td[12], td[0]);
@@ -1522,12 +1527,13 @@ const utf8len = (str) => new TextEncoder().encode(str).length;
 function storageSummary(getStore) {
     try {
         const st = getStore();
-        let bytes = 0;
+        let bytes = 0, chars = 0;
         for (let i = 0; i < st.length; i++) {
-            const k = st.key(i);
-            bytes += utf8len(k) + utf8len(st.getItem(k) || '');
+            const k = st.key(i), v = st.getItem(k) || '';
+            bytes += utf8len(k) + utf8len(v);
+            chars += k.length + v.length;
         }
-        return { n: st.length, bytes };
+        return { n: st.length, bytes, chars };
     } catch (e) {
         return null; // blocked or unavailable (some browsers on file://)
     }
@@ -1562,12 +1568,17 @@ async function renderEnv() {
     setEnv('envCookies', `${cookieN}\u00a0cookies, ${utf8len(cookieStr)}\u00a0bytes` + (navigator.cookieEnabled ? '' : ' (cookies disabled)'), cookieN);
     for (const [id, get] of [['envLocal', () => window.localStorage], ['envSession', () => window.sessionStorage]]) {
         const sum = storageSummary(get);
-        if (sum) { stored += sum.n; setEnv(id, `${sum.n}\u00a0keys, ${sum.bytes}\u00a0bytes`, sum.n); }
+        // Browsers allow about 5 MiB per site for each of these (counted in characters), and do not say how much.
+        if (sum) { stored += sum.n; setEnv(id, `${sum.n}\u00a0keys, ${sz(sum.chars)} of ≈5\u00a0MiB (≈${sz(Math.max(0, 5242880 - sum.chars))} free)`, sum.n); }
         else setEnv(id, 'not available here');
     }
     try {
         const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
-        if (est) { stored += est.usage ? 1 : 0; setEnv('envQuota', `${est.usage || 0}\u00a0bytes used`, est.usage || 0); }
+        if (est) {
+            stored += est.usage ? 1 : 0;
+            const used = est.usage || 0;
+            setEnv('envQuota', est.quota ? `${sz(used)} of ${sz(est.quota)} (${sz(Math.max(0, est.quota - used))} free)` : `${sz(used)} used`, used);
+        }
         else setEnv('envQuota', 'not available here');
     } catch (e) { setEnv('envQuota', 'not available here'); }
     try {
