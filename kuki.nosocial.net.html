@@ -477,7 +477,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.51.0';
+const APP_VERSION = '1.52.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -591,6 +591,13 @@ function estimateRequestBytes(url) {
 }
 
 // An IP address as a link to its page on bgp.he.net (prefix, ASN, peers), in a new tab.
+// A log cell's address as the same bgp.he.net link as in the cards; a DNS row's "+7" stays plain text.
+function ipCell(td, text) {
+    const [first, ...rest] = text.split(' ');
+    td.textContent = '';
+    td.append(ipLink(first));
+    if (rest.length) td.append(' ' + rest.join(' '));
+}
 function ipLink(ip) {
     if (!/^[0-9A-Fa-f:.]+$/.test(ip)) return document.createTextNode(ip);
     const a = document.createElement('a');
@@ -818,6 +825,7 @@ function fillRow(tr, lane, rec) {
     const ipText = rec.ip || (rec.err || '');
     // IPv6 addresses are long: a smaller font keeps the column narrow.
     set(3, [ipText, (rec.outcome === 'ok' ? '' : 'pend') + (rec.outcome === 'ok' && /^[0-9a-f]*:[0-9a-f:.]*/i.test(ipText) ? ' ip6' : '')]);
+    if (rec.outcome === 'ok') ipCell(td[3], ipText);
     if (rec.outcome === 'timeout') set(4, ['TIMEOUT', 's-to']);
     else if (rec.status == null) set(4, ['ERR', 's-err']);
     else set(4, [String(rec.status), rec.outcome === 'ok' ? 's-ok' : 's-err']);
@@ -922,7 +930,8 @@ const logStore = (() => {
                 for (const [text, cls, href] of cells) {
                     const td = cell(href ? '' : text, cls);
                     if (tr.cells.length === 3 && /^[0-9a-f]*:[0-9a-f:.]*/i.test(text)) td.classList.add('ip6'); // rows stored before v1.50.0
-                    if (href) td.append(Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer', textContent: text }));
+                    if (href && href.startsWith('https://bgp.he.net/ip/')) ipCell(td, text);
+                    else if (href) td.append(Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer', textContent: text }));
                     tr.append(td);
                 }
                 if (tr.cells[1] && tr.cells[1].textContent === 'mark' && colours.has(tr.cells[0].textContent)) paintMark(tr, colours.get(tr.cells[0].textContent));
