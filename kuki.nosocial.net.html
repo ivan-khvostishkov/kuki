@@ -345,7 +345,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
         <p><b>mark</b> (above the log) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a <b>mark</b> row at that exact moment (tap the row to give it a colour), with the location when it is on (a waypoint in the GPX); its <b>rtt</b> is that ±N, the device's own lane: CPU, memory, UI.</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
-            Local storage stays empty unless you turn on <b>persist</b> (the storage button): then the log is kept there under one key, <code>kuki.log</code>, and survives restarts; turn it off to remove it. The bin button next to it clears the log and all metrics.
+            Nothing is stored unless you turn on <b>persist</b> (the storage button): then the log is kept in IndexedDB, in one database, <code>kuki</code>, and survives restarts; turn it off to remove it. The bin button next to it clears the log and all metrics.
             Anything else the Browser card counts was put there by you or a browser extension. To look yourself:</p>
         <ul>
             <li><b>Chrome, Edge, Opera</b> (desktop and Android): the icon left of the address → Cookies and site data. On desktop also F12 (⌥⌘I on a Mac) → Application → Storage.</li>
@@ -470,7 +470,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.45.0';
+const APP_VERSION = '1.46.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -823,21 +823,38 @@ function fillRow(tr, lane, rec) {
     logStore.append(tr);
 }
 
-// ---------- persist: the log kept in local storage, so it survives restarts ----------
+// ---------- persist: the log kept in the browser's storage, so it survives restarts ----------
 // One key holds one JSON line per finished request (the cells as shown) and one per app start.
 // The key existing is what "persist" being on means; unticking it removes the key.
+// Kept in IndexedDB, one record per row: room for gigabytes, and a new row is one small write. (Up to v1.45.0 it
+// was one local storage string, rewritten with every row, which Safari caps at about 5 MB, counted in UTF-16;
+// such a log is moved over on the first start, and the old key removed.) The database existing is what
+// "persist" being on means; turning it off deletes the database and any local storage leftover.
 const logStore = (() => {
-    const KEY = 'kuki.log';
+    const LEGACY = 'kuki.log', DB = 'kuki', STORE = 'log';
     const box = $('persistBox');
-    let ls = null;
-    try { ls = window.localStorage; } catch (e) { /* blocked: the box stays off */ }
-    let data = '', rows = 0, full = false;
+    let db = null, rows = 0, full = false;
+    let early = [];  // rows written before the start-up check knows whether persist is on
     const api = { on: false };
-
-    function write(line) {
-        if (full) return;
-        try { ls.setItem(KEY, data + line + '\n'); data += line + '\n'; }
-        catch (e) { full = true; }
+    const idb = window.indexedDB || null;
+    const req = (q) => new Promise((res, rej) => { q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    const open = () => new Promise((res, rej) => {
+        const q = idb.open(DB, 1);
+        q.onupgradeneeded = () => q.result.createObjectStore(STORE, { autoIncrement: true });
+        q.onsuccess = () => res(q.result);
+        q.onerror = () => rej(q.error);
+        q.onblocked = () => rej(new Error('blocked'));
+    });
+    const store = (mode) => db.transaction(STORE, mode).objectStore(STORE);
+    function removeLegacy() { try { localStorage.removeItem(LEGACY); } catch (e) { /* not available */ } }
+    function write(item) {
+        if (early) { early.push(item); return; }
+        if (!api.on || !db || full) return;
+        try {
+            const tx = db.transaction(STORE, 'readwrite');
+            tx.objectStore(STORE).add(item);
+            tx.onabort = tx.onerror = () => { if (tx.error && tx.error.name === 'QuotaExceededError') { full = true; renderLogCount(); } };
+        } catch (e) { full = true; }
     }
     function sepRow(text) {
         const tr = document.createElement('tr');
@@ -848,34 +865,31 @@ const logStore = (() => {
         return tr;
     }
     function markStart() {
-        write(JSON.stringify({ s: new Date().toISOString(), v: APP_VERSION }));
+        write({ s: new Date().toISOString(), v: APP_VERSION });
     }
-    // Clear log: drop what is stored and begin again from a new start line.
+    // Clear log: drop what is stored (and any local storage leftover) and begin again from a new start line.
     api.reset = () => {
-        if (!api.on) return;
-        data = ''; rows = 0; full = false;
+        removeLegacy();
+        if (!api.on || !db) return;
+        rows = 0; full = false;
+        try { store('readwrite').clear(); } catch (e) { /* closed */ }
         markStart();
     };
-    // A mark's colour, chosen after the row was stored: one more line, applied on restore (the latest wins).
-    api.recolor = (ts, colour) => { if (api.on) write(JSON.stringify({ m: ts, k: colour })); };
+    // A mark's colour, chosen after the row was stored: one more record, applied on restore (the latest wins).
+    api.recolor = (ts, colour) => { if (api.on || early) write({ m: ts, k: colour }); };
     api.status = () => full ? `${rows}\u00a0stored, storage full` : `${rows}\u00a0stored`;
     api.append = (tr) => {
-        if (!api.on) return;
+        if (!api.on && !early) return;
         const cells = [...tr.children].map((td) => {
             const a = td.querySelector('a');
             return a ? [td.textContent, td.className, a.href] : [td.textContent, td.className];
         });
-        write(JSON.stringify({ r: cells })); // "r": the current layout ("c": rows of earlier versions)
+        write({ r: cells }); // "r": the current layout ("c": rows of earlier versions)
         if (!full) rows++;
         renderLogCount();
     };
     // Rows from earlier runs go below this run's rows, newest first, each run headed by when it started.
-    function restore() {
-        const items = [];
-        for (const line of data.split('\n')) {
-            if (!line) continue;
-            try { items.push(JSON.parse(line)); } catch (e) { /* skip a damaged line */ }
-        }
+    function restore(items) {
         const colours = new Map(); // mark time -> colour, in the order they were chosen
         for (const it of items) if (it.m) colours.set(it.m, it.k);
         for (let i = items.length - 1; i >= 0; i--) if (items[i].m) items.splice(i, 1);
@@ -920,26 +934,57 @@ const logStore = (() => {
         if (c.length === 13) c.push(['', 'loc']);
         return c;
     }
-    function start() {
+    async function stop() {
+        api.on = false; early = null; rows = 0; full = false;
+        if (db) { db.close(); db = null; }
+        removeLegacy();
+        try { await req(idb.deleteDatabase(DB)); } catch (e) { /* nothing to delete */ }
+    }
+    // Start-up: is there a stored log (the database, or a local storage one from before v1.46.0)?
+    async function init() {
+        let legacy = null;
+        try { legacy = localStorage.getItem(LEGACY); } catch (e) { /* not available */ }
+        let exists = legacy != null;
+        if (!exists && idb.databases) exists = (await idb.databases()).some((d) => d.name === DB);
+        else if (!exists) exists = true; // cannot list databases here: look inside
+        if (!exists) { early = null; return; }
+        db = await open();
+        let items = await req(store('readonly').getAll());
+        if (legacy != null) { // move the old local storage log over, then drop the key
+            const old = [];
+            for (const line of legacy.split('\n')) { if (line) try { old.push(JSON.parse(line)); } catch (e) { /* damaged line */ } }
+            const os = store('readwrite');
+            for (const it of old) os.add(it);
+            await req(os.count());
+            items = old.concat(items);
+            removeLegacy();
+        }
+        if (!items.length) { await stop(); return; } // an empty leftover: persist was off
+        restore(items);
         api.on = true;
         box.checked = true;
+        const pending = early; early = null;
         markStart();
+        for (const it of pending) write(it);
+        renderLogCount();
     }
-
-    if (!ls) { box.disabled = true; box.parentElement.title = 'Local storage is not available here'; return api; }
-    const saved = ls.getItem(KEY);
-    if (saved != null) { data = saved; restore(); start(); }
-    box.addEventListener('change', () => {
+    if (!idb) { early = null; box.disabled = true; box.parentElement.title = 'Storage is not available here'; return api; }
+    init().catch(() => { early = null; renderLogCount(); });
+    box.addEventListener('change', async () => {
         if (box.checked) {
-            if (confirm('Save the log in this browser\'s local storage, so it survives restarts?')) { data = ''; rows = 0; full = false; start(); }
-            else box.checked = false;
+            if (confirm('Save the log in this browser\'s storage, so it survives restarts?')) {
+                try {
+                    early = null; rows = 0; full = false;
+                    db = db || await open();
+                    await req(store('readwrite').clear());
+                    removeLegacy();
+                    api.on = true;
+                    markStart();
+                } catch (e) { box.checked = false; alert('This browser would not store the log here.'); }
+            } else box.checked = false;
         }
-        else if (confirm('Remove stored data?')) {
-            ls.removeItem(KEY);
-            data = ''; rows = 0; full = false;
-            api.on = false;
-            renderLogCount();
-        } else box.checked = true;
+        else if (confirm('Remove stored data?')) await stop();
+        else box.checked = true;
         renderLogCount();
         renderEnv();
     });
@@ -1628,8 +1673,9 @@ async function renderEnv() {
     setEnv('envCookies', `${cookieN}\u00a0cookies, ${utf8len(cookieStr)}\u00a0bytes` + (navigator.cookieEnabled ? '' : ' (cookies disabled)'), cookieN);
     for (const [id, get] of [['envLocal', () => window.localStorage], ['envSession', () => window.sessionStorage]]) {
         const sum = storageSummary(get);
-        // Browsers allow about 5 MiB per site for each of these (counted in characters), and do not say how much.
-        if (sum) { stored += sum.n; setEnv(id, `${sum.n}\u00a0keys, ${sz(sum.chars)} of ≈5\u00a0MiB (≈${sz(Math.max(0, 5242880 - sum.chars))} free)`, sum.n); }
+        // Browsers allow about 5 MiB per site for each of these and do not say how much; Safari counts it in UTF-16,
+        // two bytes a character, so that is what is shown.
+        if (sum) { stored += sum.n; setEnv(id, `${sum.n}\u00a0keys, ${sz(sum.chars * 2)} of ≈5\u00a0MiB (≈${sz(Math.max(0, 5242880 - sum.chars * 2))} free)`, sum.n); }
         else setEnv(id, 'not available here');
     }
     try {
