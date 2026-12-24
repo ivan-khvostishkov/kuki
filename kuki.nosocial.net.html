@@ -153,6 +153,8 @@ tbody tr:hover { background: var(--surface-hover); }
 .metric .sub { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); }
 #log td.lane-v4 { color: #1d4ed8; }
 #log td.lane-v6 { color: #7c3aed; }
+#log td.lane-cf { color: #c2410c; }
+#log td.lane-gg { color: #0f766e; }
 #log .s-ok { color: var(--ok); }
 #log .s-to { color: var(--bad); }
 #log .s-err { color: var(--warn); }
@@ -162,6 +164,13 @@ tbody tr:hover { background: var(--surface-hover); }
 .log-tools { display: inline-flex; align-items: center; gap: 8px; }
 #persistStatus:not(:empty)::before { content: '· '; }
 #motion:not(:empty)::after { content: ' ·'; }
+/* Mark: a live UTC clock that is also the button; ±N is the time between its last two redraws (how responsive the page is). */
+.markbtn { margin-left: 8px; font-family: var(--mono); font-size: 0.75rem; font-weight: 600; letter-spacing: 0; text-transform: none;
+    color: var(--accent); background: #eff6ff; border: 1px solid var(--accent); border-radius: 6px; padding: 2px 8px; cursor: pointer;
+    font-variant-numeric: tabular-nums; min-width: 25ch; text-align: left; }
+.markbtn:active { background: var(--accent); color: #fff; }
+@media print { .markbtn { display: none; } }
+#log td.lane-mark { color: #be185d; font-weight: 600; }
 .iconbtn { width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; box-shadow: none; position: relative; transition: background 0.2s, color 0.2s, border-color 0.2s; }
 @media (hover: hover) { .iconbtn:hover { color: var(--accent); border-color: var(--accent); background: transparent; box-shadow: none; } }
 .iconbtn .ico { width: 18px; height: 18px; fill: none; }
@@ -208,6 +217,16 @@ html.paged #help.open { break-before: page; page-break-before: always; }
 /* Page 1: the measurements. Page 2 (the back, in duplex): the browser, on its own, if shown. Then the log. */
 html.paged #card-env { break-before: page; page-break-before: always; }
 html.paged .serverip { overflow-wrap: anywhere; }
+/* Compact on paper, so every measurement (addresses, timing, four aggregates) fits on page 1. */
+html.paged main { gap: 10px; padding-top: 10px; padding-bottom: 10px; }
+html.paged .card { padding: 8px 12px; box-shadow: none; }
+html.paged .card h2 { margin-bottom: 4px; }
+html.paged .grid2, html.paged .grid2.golden { grid-template-columns: 1fr 1fr; gap: 10px; }
+html.paged .jitter { grid-template-columns: repeat(3, 1fr); gap: 6px 12px; }
+html.paged .value { font-size: 1.05rem; }
+html.paged .label, html.paged .sub { font-size: 0.7rem; }
+html.paged .myip { font-size: 1.3rem; margin: 2px 0; }
+html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 @media print {
     @page { size: A4 landscape; margin: 10mm; }
     html.paged table { font-size: clamp(6.5px, calc(100cqw / var(--fit)), 9px); }
@@ -278,7 +297,8 @@ html.paged .serverip { overflow-wrap: anywhere; }
         <h2><span>What is this</span><a class="donate" href="https://github.com/sponsors/ivan-khvostishkov" target="_blank" rel="noopener noreferrer">♥ Donate</a></h2>
         <p>Every second this page sends one request to <code>checkip.amazonaws.com</code> (IPv4-only host) and one to
             <code>checkip.global.api.aws</code> (dual-stack host, preferred over IPv6). Each answers with the address it saw you
-            connect from. The two lanes run concurrently. While a lane's request is unanswered (timed out, failed, or not back
+            connect from. Two more lanes ask the DNS resolvers <code>1.1.1.1</code> and <code>8.8.8.8</code> over HTTPS for those hosts'
+            addresses (A and AAAA in turn), so the server lines stay current and DNS latency is measured too. The four lanes run concurrently. While a lane's request is unanswered (timed out, failed, or not back
             within the second), no new request goes out on that lane: the same one is retried every second, under the same number,
             until an attempt is answered. <b>queue</b> is how many attempts are in flight: a retry is the same request going in again, so it grows only while attempts overlap (each waits up to 4&nbsp;s).
             Reload the page to start from scratch.</p>
@@ -306,6 +326,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
         <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The log header shows the latest speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative). <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). The age (s) links to the local time and time zone there, and the error radius (Δ m) to a time zone converter set to the moment the request was sent, both on timeanddate.com.
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
+        <p><b>mark</b> (above the log) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a <b>mark</b> row at that exact moment, with the location when it is on (a waypoint in the GPX).</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
             Local storage stays empty unless you turn on <b>persist</b> (the storage button): then the log is kept there under one key, <code>kuki.log</code>, and survives restarts; turn it off to remove it. The bin button next to it clears the log and all metrics.
             Anything else the Browser card counts was put there by you or a browser extension. To look yourself:</p>
@@ -354,6 +375,8 @@ html.paged .serverip { overflow-wrap: anywhere; }
             <div class="metric"><div class="label">Send jitter (σ of interval)</div><div class="value" id="ivStd">—</div><div class="sub" id="ivMax">&nbsp;</div></div>
             <div class="metric"><div class="label">IPv6 RTT jitter (RFC 3550)</div><div class="value" id="jit-v6">—</div><div class="sub" id="jitm-v6">&nbsp;</div></div>
             <div class="metric"><div class="label">IPv4 RTT jitter (RFC 3550)</div><div class="value" id="jit-v4">—</div><div class="sub" id="jitm-v4">&nbsp;</div></div>
+            <div class="metric"><div class="label">1.1.1.1 DNS RTT jitter (RFC 3550)</div><div class="value" id="jit-cf">—</div><div class="sub" id="jitm-cf">&nbsp;</div></div>
+            <div class="metric"><div class="label">8.8.8.8 DNS RTT jitter (RFC 3550)</div><div class="value" id="jit-gg">—</div><div class="sub" id="jitm-gg">&nbsp;</div></div>
         </div>
         <!-- Reference latencies, for reading the measured ones: the least time light in vacuum (c = 299,792.458 km/s) needs. -->
         <div class="reflight">light, at least: around the equator (40,075&nbsp;km) <b>133.7&nbsp;ms</b> ·
@@ -371,6 +394,16 @@ html.paged .serverip { overflow-wrap: anywhere; }
             <h2><span>IPv4 aggregates, ms</span></h2>
             <div class="scroll-x"><table><thead><tr><th>phase</th><th>n</th><th>avg</th><th>stddev</th><th>1σ p68</th><th>2σ p95</th><th>3σ p99.7</th><th>min</th><th>max</th></tr></thead><tbody id="agg-v4"></tbody></table></div>
             <div class="counters" id="cnt-v4"></div>
+        </div>
+        <div class="card">
+            <h2><span>1.1.1.1 DNS aggregates, ms</span></h2>
+            <div class="scroll-x"><table><thead><tr><th>phase</th><th>n</th><th>avg</th><th>stddev</th><th>1σ p68</th><th>2σ p95</th><th>3σ p99.7</th><th>min</th><th>max</th></tr></thead><tbody id="agg-cf"></tbody></table></div>
+            <div class="counters" id="cnt-cf"></div>
+        </div>
+        <div class="card">
+            <h2><span>8.8.8.8 DNS aggregates, ms</span></h2>
+            <div class="scroll-x"><table><thead><tr><th>phase</th><th>n</th><th>avg</th><th>stddev</th><th>1σ p68</th><th>2σ p95</th><th>3σ p99.7</th><th>min</th><th>max</th></tr></thead><tbody id="agg-gg"></tbody></table></div>
+            <div class="counters" id="cnt-gg"></div>
         </div>
     </section>
 
@@ -390,7 +423,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
     </section>
 
     <section class="card" id="logCard">
-        <h2><span>Log (newest first)</span><span class="log-tools"><span id="motion"></span><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
+        <h2><span class="log-title">Log (newest first) <button id="markBtn" type="button" class="markbtn" title="Add a marker row at this moment (location included when on)">mark</button></span><span class="log-tools"><span id="motion"></span><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
         <div class="scroll-x">
             <table id="log">
                 <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>queue</th><th><a id="gpxLink" title="Download the route (GPX)">lat°, lon°</a></th><th>age s</th><th>Δ m</th><th>km/h</th><th>alt m</th></tr></thead>
@@ -420,18 +453,22 @@ html.paged .serverip { overflow-wrap: anywhere; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.39.0';
+const APP_VERSION = '1.40.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
 const TIMEOUT_MS = CONNECT_TIMEOUT_MS + RESPONSE_TIMEOUT_MS;
-const DNS_REFRESH_MS = 60000;
 const PHASES = ['response', 'rtt'];
 const SIGMA_P = [68.27, 95.45, 99.73];
 
 const LANES = {
-    v4: { host: 'checkip.amazonaws.com', want: 4, dnsType: 'A', label: 'IPv4' },
-    v6: { host: 'checkip.global.api.aws', want: 6, dnsType: 'AAAA', label: 'IPv6' }
+    v4: { kind: 'ip', host: 'checkip.amazonaws.com', want: 4, dnsType: 'A', label: 'IPv4' },
+    v6: { kind: 'ip', host: 'checkip.global.api.aws', want: 6, dnsType: 'AAAA', label: 'IPv6' },
+    // DNS over HTTPS, straight to the resolvers' IP addresses (their certificates cover them), so the lookups are
+    // encrypted and your provider's DNS neither answers nor sees them. Each tick asks for one lane's server
+    // addresses, alternating: A of the IPv4 host, AAAA of the dual-stack host.
+    cf: { kind: 'dns', resolver: 'cf', base: 'https://1.1.1.1/dns-query', label: '1.1.1.1' },
+    gg: { kind: 'dns', resolver: 'google', base: 'https://8.8.8.8/resolve', label: '8.8.8.8' }
 };
 for (const [key, lane] of Object.entries(LANES)) {
     Object.assign(lane, {
@@ -444,9 +481,11 @@ for (const [key, lane] of Object.entries(LANES)) {
         sentBytes: 0, readBytes: 0,
         lastIp: null, ipChanges: 0, ipSeen: new Set(), dnsChanges: 0, dnsSeen: new Set(), dnsSets: {},
         jitter: null, prevRtt: null,
-        dnsAddrs: null
+        dnsAddrs: null, qi: 0
     });
 }
+const IP_LANES = [LANES.v6, LANES.v4];
+const DNS_QUERIES = [LANES.v4, LANES.v6]; // what the DNS lanes ask, in turn
 
 const $ = (id) => document.getElementById(id);
 const logBody = document.querySelector('#log tbody');
@@ -549,47 +588,25 @@ function setFam(lane, cls, text) {
     b.textContent = text;
 }
 
-// ---------- DNS over HTTPS: the address(es) the host resolves to ----------
-// Asked of 1.1.1.1 (Cloudflare) and 8.8.8.8 (Google) directly, over HTTPS, so the lookup is encrypted and your
-// provider's DNS is not involved. The resolvers are addressed by IP (their certificates cover the IP), so not even
-// the resolver's own name has to be looked up in plain text. The hostname endpoints are only a fallback.
-const RESOLVERS = [
-    { key: 'cf', label: '1.1.1.1', urls: ['https://1.1.1.1/dns-query', 'https://cloudflare-dns.com/dns-query'] },
-    { key: 'google', label: '8.8.8.8', urls: ['https://8.8.8.8/resolve', 'https://dns.google/resolve'] }
-];
-async function lookup(resolver, host, type) {
-    const typeNum = type === 'A' ? 1 : 28;
-    for (const base of resolver.urls) {
-        try {
-            const ctl = new AbortController();
-            const t = setTimeout(() => ctl.abort(), 5000);
-            const r = await fetch(`${base}?name=${host}&type=${type}`,
-                { headers: { accept: 'application/dns-json' }, signal: ctl.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
-            clearTimeout(t);
-            if (!r.ok) continue;
-            const j = await r.json();
-            return { addrs: (j.Answer || []).filter((a) => a.type === typeNum).map((a) => a.data), via: new URL(base).host };
-        } catch (e) { /* try the next endpoint */ }
-    }
-    return null;
-}
-async function resolve(lane) {
-    const results = await Promise.all(RESOLVERS.map((r) => lookup(r, lane.host, lane.dnsType)));
-    lane.dns = lane.dns || {};
-    if (results.some(Boolean)) lane.dnsAt = Date.now();
-    // A resolver's answer counts as changed when it is a different set of addresses than it gave last time; the
-    // order does not matter (round robin). Every address ever seen counts once: more than one answer shows means
-    // the host has more addresses than any single answer lists.
-    RESOLVERS.forEach((r, i) => {
-        if (!results[i] || !results[i].addrs.length) return;
-        const set = [...new Set(results[i].addrs)].sort().join(' ');
-        if (lane.dnsSets[r.key] != null && lane.dnsSets[r.key] !== set) lane.dnsChanges++;
-        lane.dnsSets[r.key] = set;
-        results[i].addrs.forEach((a) => lane.dnsSeen.add(a));
-    });
-    RESOLVERS.forEach((r, i) => { if (results[i] || !lane.dns[r.key]) lane.dns[r.key] = results[i]; });
-    renderServer(lane);
-    renderNote(lane);
+// ---------- DNS: what the two resolvers answer for each checkip host (the DNS lanes ask every second) ----------
+const RESOLVERS = [{ key: 'cf', label: '1.1.1.1' }, { key: 'google', label: '8.8.8.8' }];
+// A resolver's answer counts as changed when it is a different set of addresses than it gave last time; the
+// order does not matter (round robin). Every address ever seen counts once: more than one answer shows means
+// the host has more addresses than any single answer lists.
+function applyDns(ipLane, rkey, via, addrs) {
+    ipLane.dns = ipLane.dns || {};
+    if (addrs) {
+        ipLane.dnsAt = Date.now();
+        if (addrs.length) {
+            const set = [...new Set(addrs)].sort().join(' ');
+            if (ipLane.dnsSets[rkey] != null && ipLane.dnsSets[rkey] !== set) ipLane.dnsChanges++;
+            ipLane.dnsSets[rkey] = set;
+            addrs.forEach((x) => ipLane.dnsSeen.add(x));
+        }
+        ipLane.dns[rkey] = { addrs, via };
+    } else if (!ipLane.dns[rkey]) ipLane.dns[rkey] = null; // failed, and nothing earlier to keep showing
+    renderServer(ipLane);
+    renderNote(ipLane);
 }
 function renderServer(lane) {
     const el = lane.card.querySelector('[data-role=srv]');
@@ -617,12 +634,17 @@ function renderServer(lane) {
 async function probe(lane) {
     queueTouch(lane);
     if (lane.pending) { lane.pending.attempts++; lane.retries++; }
-    else lane.pending = { seq: ++lane.seq, attempts: 1, fail: null };
+    else {
+        lane.pending = { seq: ++lane.seq, attempts: 1, fail: null };
+        if (lane.kind === 'dns') { lane.pending.q = DNS_QUERIES[lane.qi]; lane.qi = (lane.qi + 1) % DNS_QUERIES.length; }
+    }
     const p = lane.pending, seq = p.seq;
     lane.inflight++;
     lane.sent++;
     const myEpoch = epoch;
-    const url = `https://${lane.host}/?kst=${Date.now().toString(36)}-${seq}`;
+    const q = p.q; // DNS lanes: whose server addresses this request asks for
+    const url = lane.kind === 'dns' ? `${lane.base}?name=${q.host}&type=${q.dnsType}`
+        : `https://${lane.host}/?kst=${Date.now().toString(36)}-${seq}`;
     const sentWall = new Date();
     const row = addRow(lane, seq, sentWall);
     totalRequests++;
@@ -633,7 +655,8 @@ async function probe(lane) {
     const rec = { status: null, ip: null, response: null, rtt: null, read: 0, sent: 0, outcome: 'ok', err: null };
 
     try {
-        const resp = await fetch(url, { cache: 'no-store', mode: 'cors', credentials: 'omit', signal: ctl.signal, referrerPolicy: 'no-referrer' });
+        const resp = await fetch(url, { cache: 'no-store', mode: 'cors', credentials: 'omit', signal: ctl.signal, referrerPolicy: 'no-referrer',
+            headers: lane.kind === 'dns' ? { accept: 'application/dns-json' } : {} });
         rec.response = performance.now() - t0;
         rec.status = resp.status;
         const reader = resp.body.getReader();
@@ -650,6 +673,13 @@ async function probe(lane) {
         for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
         rec.ip = new TextDecoder().decode(buf).trim();
         if (!resp.ok) rec.outcome = 'err';
+        else if (lane.kind === 'dns') { // the answer: the host's addresses of the type asked for
+            try {
+                const typeNum = q.dnsType === 'A' ? 1 : 28;
+                rec.addrs = (JSON.parse(rec.ip).Answer || []).filter((x) => x.type === typeNum).map((x) => x.data);
+                rec.ip = `${q.dnsType} ×${rec.addrs.length}`;
+            } catch (e) { rec.outcome = 'err'; rec.ip = 'not a DNS answer'; }
+        }
     } catch (e) {
         rec.outcome = ctl.signal.aborted ? 'timeout' : 'err';
         rec.err = ctl.signal.aborted ? 'timeout' : (e && e.message) || 'network error';
@@ -658,7 +688,7 @@ async function probe(lane) {
     }
 
     // Detailed phases from Resource Timing, visible only if the server sends Timing-Allow-Origin.
-    const entry = performance.getEntriesByName(url, 'resource')[0];
+    const entry = performance.getEntriesByName(url, 'resource').filter((e) => e.startTime >= t0 - 50)[0];
     if (entry) {
         const s = entry.startTime;
         if (entry.connectEnd > 0 && entry.requestStart > 0) {
@@ -693,7 +723,8 @@ async function probe(lane) {
     }
     lane.prevRtt = rec.rtt;
 
-    if (rec.outcome === 'ok' && rec.ip) updateIp(lane, rec.ip);
+    if (lane.kind === 'ip' && rec.outcome === 'ok' && rec.ip) updateIp(lane, rec.ip);
+    if (lane.kind === 'dns') applyDns(q, lane.resolver, lane.label, rec.outcome === 'ok' ? rec.addrs : null);
     if (lane.pending === p) { // an attempt at the request still pending: answered, it is done
         if (rec.outcome === 'ok') lane.pending = null;
         else p.fail = rec.outcome === 'err' && rec.status == null ? 'dead' : 'slow';
@@ -907,7 +938,7 @@ $('clearLog').addEventListener('click', () => {
             ok: 0, timeouts: 0, errors: 0, done: 0, sentBytes: 0, readBytes: 0,
             ipChanges: 0, ipSeen: new Set(), dnsChanges: 0, dnsSeen: new Set(), dnsSets: {}, jitter: null, prevRtt: null, qArea: 0, qArea2: 0, qTime: 0, qMin: null, qMax: null, qAt: performance.now()
         });
-        renderNote(lane);
+        if (lane.kind === 'ip') renderNote(lane);
     }
     intervals.length = 0;
     lastSendAt = null;
@@ -1291,7 +1322,7 @@ function tick() {
     const now = performance.now();
     if (lastSendAt != null) intervals.push(now - lastSendAt);
     lastSendAt = now;
-    for (const lane of [LANES.v4, LANES.v6]) {
+    for (const lane of [LANES.gg, LANES.cf, LANES.v4, LANES.v6]) { // the log shows IPv6 on top
         // Not answered within the tick: this tick retries it.
         if (lane.pending && !lane.pending.fail) lane.pending.fail = 'slow';
         if (lane.pending) heartbeat.state(lane.key, lane.pending.fail);
@@ -1359,7 +1390,7 @@ function reportFile() {
     // The route header link carries its GPX file inside the report, as a data: link that needs no script.
     const gpx = doc.querySelector('#gpxLink');
     if (gpx.hasAttribute('href')) { gpx.href = 'data:application/gpx+xml;charset=utf-8,' + encodeURIComponent(gpxText()); gpx.download = gpxName(); }
-    doc.querySelectorAll('script:not(#footDetect), link[rel=manifest], link[rel=apple-touch-icon], #updateNote, .header-actions, footer, .iconbtn, #help:not(.open), #card-env.hidden')
+    doc.querySelectorAll('script:not(#footDetect), link[rel=manifest], link[rel=apple-touch-icon], #updateNote, .header-actions, footer, .iconbtn, #markBtn, #help:not(.open), #card-env.hidden')
         .forEach((el) => el.remove());
     const name = `${document.title}.html`;
     afterPrint();
@@ -1382,6 +1413,37 @@ async function saveFile(file) {
 }
 $('downloadBtn').addEventListener('click', downloadReport);
 
+// ---------- mark: a marker row at the moment of the press, with the location when it is on ----------
+// The button is a clock, redrawn on every frame: the current UTC time and, as ±N ms, the time between its last
+// two redraws, so a busy or throttled page shows. A press logs a "mark" row, stamped with the exact time of the
+// press (the event's own timestamp), without lane, address or HTTP data, but with location, speed and altitude.
+(() => {
+    const btn = $('markBtn');
+    let last = null;
+    const draw = (now) => {
+        const dt = last == null ? null : now - last;
+        last = now;
+        const t = new Date(performance.timeOrigin + now).toISOString().slice(11, 23);
+        btn.textContent = `mark ${t} ±${dt == null ? '—' : Math.round(dt)}\u00a0ms`;
+        requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+    btn.addEventListener('click', (e) => {
+        const when = new Date(performance.timeOrigin + e.timeStamp);
+        const tr = document.createElement('tr');
+        const sent = cell('');
+        sent.append(...stamp(clock(when)));
+        tr.append(sent, cell('mark', 'lane-mark'));
+        for (let i = 0; i < 13; i++) tr.append(cell(''));
+        logBody.prepend(tr);
+        const td = tr.children;
+        fillLocation(td[10], td[11], td[12], td[0]);
+        fillSpeed(tr, td[13]);
+        fillAltitude(td[14]);
+        logStore.append(tr);
+    });
+})();
+
 // ---------- route: the logged locations as a GPX track, for Wikiloc, Strava, Google Earth, OsmAnd and the like ----------
 // The "lat°, lon°" header becomes a download link once the log holds two located requests. The file is made
 // here from the log (full precision, from the map links) and never leaves the device unless you share it.
@@ -1402,12 +1464,13 @@ function gpxText() {
         if (!m) continue;
         const http = tr.cells[4].textContent;
         const ele = tr.cells[14] ? parseFloat(tr.cells[14].textContent) : NaN;
-        pts.push({ lat: m[1], lon: m[2], ele: isFinite(ele) ? `<ele>${ele}</ele>` : '', t: tr.cells[0].textContent, ok: /^2\d\d$/.test(http),
-            what: `${tr.cells[1].textContent} #${tr.cells[2].textContent} ${http}` });
+        const mark = tr.cells[1].textContent === 'mark';
+        pts.push({ lat: m[1], lon: m[2], ele: isFinite(ele) ? `<ele>${ele}</ele>` : '', t: tr.cells[0].textContent, ok: /^2\d\d$/.test(http), mark,
+            what: mark ? `mark ${tr.cells[0].textContent.slice(11, 19)}` : `${tr.cells[1].textContent} #${tr.cells[2].textContent} ${http}` });
     }
     pts.sort((x, y) => x.t < y.t ? -1 : x.t > y.t ? 1 : 0);
     // Waypoints where a request timed out or failed: where the connection dropped.
-    const wpts = pts.filter((p) => !p.ok).map((p) =>
+    const wpts = pts.filter((p) => !p.ok || p.mark).map((p) =>
         `  <wpt lat="${p.lat}" lon="${p.lon}">${p.ele}<time>${p.t}</time><name>${esc(p.what)}</name></wpt>`);
     // The track: each new position once; a gap of over 5 minutes (another run) starts a new segment.
     const segs = [];
@@ -1449,15 +1512,11 @@ $('helpBtn').addEventListener('click', () => {
 
 setInterval(() => {
     renderAgg();
-    for (const lane of Object.values(LANES)) renderNote(lane);
+    for (const lane of IP_LANES) renderNote(lane);
     const s = Math.floor((Date.now() - startedAt) / 1000);
     $('elapsed').textContent = `uptime ${Math.floor(s / 3600)}h\u00a0${pad(Math.floor(s / 60) % 60)}m\u00a0${pad(s % 60)}s`;
 }, 500);
 
-for (const lane of Object.values(LANES)) {
-    resolve(lane);
-    setInterval(() => resolve(lane), DNS_REFRESH_MS);
-}
 // ---------- what the browser exposes about itself ----------
 const utf8len = (str) => new TextEncoder().encode(str).length;
 function storageSummary(getStore) {
@@ -1574,7 +1633,7 @@ setRunState();
 // The whole page is laid out, every figure a dash or a zero, before the first request goes out: nothing
 // appears, disappears or moves when the answers come in.
 renderAgg();
-for (const lane of Object.values(LANES)) renderNote(lane);
+for (const lane of IP_LANES) renderNote(lane);
 tick();
 })();
 </script>
