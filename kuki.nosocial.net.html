@@ -175,6 +175,7 @@ tbody tr:hover { background: var(--surface-hover); }
 .markbtn:active { background: var(--accent); color: #fff; }
 @media print { .markbtn { display: none; } }
 #log td.lane-mark { color: #be185d; font-weight: 600; }
+#log td.ip6 { font-size: 0.78em; }
 /* Mark colours: tap a mark row to pick one; the text turns white on dark ones. */
 #log td.mk-red, #log td.lane-mark.mk-red { background: #ef4444; color: #fff; }
 #log td.mk-orange, #log td.lane-mark.mk-orange { background: #f97316; color: #111827; }
@@ -476,7 +477,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.49.0';
+const APP_VERSION = '1.50.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -814,7 +815,9 @@ function fillRow(tr, lane, rec) {
     const td = tr.children;
     const ms = (v) => [fmt(v), ''];
     const set = (i, [t, c]) => { td[i].textContent = t; td[i].className = c; };
-    set(3, [rec.ip || (rec.err || ''), rec.outcome === 'ok' ? '' : 'pend']);
+    const ipText = rec.ip || (rec.err || '');
+    // IPv6 addresses are long: a smaller font keeps the column narrow.
+    set(3, [ipText, (rec.outcome === 'ok' ? '' : 'pend') + (rec.outcome === 'ok' && /^[0-9a-f]*:[0-9a-f:.]*/i.test(ipText) ? ' ip6' : '')]);
     if (rec.outcome === 'timeout') set(4, ['TIMEOUT', 's-to']);
     else if (rec.status == null) set(4, ['ERR', 's-err']);
     else set(4, [String(rec.status), rec.outcome === 'ok' ? 's-ok' : 's-err']);
@@ -918,6 +921,7 @@ const logStore = (() => {
                 while (cells.length < 15) cells.push(['', 'loc']); // a column added since it was stored (alt m, v1.37.0)
                 for (const [text, cls, href] of cells) {
                     const td = cell(href ? '' : text, cls);
+                    if (tr.cells.length === 3 && /^[0-9a-f]*:[0-9a-f:.]*/i.test(text)) td.classList.add('ip6'); // rows stored before v1.50.0
                     if (href) td.append(Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer', textContent: text }));
                     tr.append(td);
                 }
