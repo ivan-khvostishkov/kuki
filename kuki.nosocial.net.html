@@ -193,7 +193,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
    rely on print styles: apps that turn the report into a PDF (Acrobat, for one) lay it out with screen styles. */
 html.paged .scroll-x { overflow: visible; container-type: inline-size; }
 html.paged table { --fit: 31; font-size: clamp(6.5px, calc(100cqw / var(--fit)), 0.82rem); }
-html.paged #log { --fit: 76; }
+html.paged #log { --fit: 82; }
 html.paged th, html.paged td { padding: 0.15em 0.4em; }
 html.paged th { position: static; white-space: normal; vertical-align: bottom; }
 html.paged #log td:nth-child(4) { white-space: normal; overflow-wrap: anywhere; } /* a long IPv6 address takes two lines */
@@ -300,7 +300,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
             with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
-        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The log header shows the latest speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative). <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. The age (s) links to the local time and time zone there, and the error radius (Δ m) to a time zone converter set to the moment the request was sent, both on timeanddate.com.
+        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The log header shows the latest speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative). <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). The age (s) links to the local time and time zone there, and the error radius (Δ m) to a time zone converter set to the moment the request was sent, both on timeanddate.com.
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
@@ -386,9 +386,9 @@ html.paged .serverip { overflow-wrap: anywhere; }
         <h2><span>Log (newest first)</span><span class="log-tools"><span id="motion"></span><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
         <div class="scroll-x">
             <table id="log">
-                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>queue</th><th><a id="gpxLink" title="Download the route (GPX)">lat°, lon°</a></th><th>age s</th><th>Δ m</th><th>km/h</th></tr></thead>
+                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>queue</th><th><a id="gpxLink" title="Download the route (GPX)">lat°, lon°</a></th><th>age s</th><th>Δ m</th><th>km/h</th><th>alt m</th></tr></thead>
                 <tbody></tbody>
-                <tfoot class="print-spacer"><tr><td colspan="14"></td></tr></tfoot>
+                <tfoot class="print-spacer"><tr><td colspan="15"></td></tr></tfoot>
             </table>
         </div>
     </section>
@@ -413,7 +413,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.36.0';
+const APP_VERSION = '1.37.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -435,7 +435,7 @@ for (const [key, lane] of Object.entries(LANES)) {
         samples: { response: [], rtt: [] },
         ok: 0, timeouts: 0, errors: 0, done: 0,
         sentBytes: 0, readBytes: 0,
-        lastIp: null, ipChanges: 0,
+        lastIp: null, ipChanges: 0, ipSeen: new Set(), dnsChanges: 0, dnsSeen: new Set(), dnsSets: {},
         jitter: null, prevRtt: null,
         dnsAddrs: null
     });
@@ -569,8 +569,20 @@ async function lookup(resolver, host, type) {
 async function resolve(lane) {
     const results = await Promise.all(RESOLVERS.map((r) => lookup(r, lane.host, lane.dnsType)));
     lane.dns = lane.dns || {};
+    if (results.some(Boolean)) lane.dnsAt = Date.now();
+    // A resolver's answer counts as changed when it is a different set of addresses than it gave last time; the
+    // order does not matter (round robin). Every address ever seen counts once: more than one answer shows means
+    // the host has more addresses than any single answer lists.
+    RESOLVERS.forEach((r, i) => {
+        if (!results[i] || !results[i].addrs.length) return;
+        const set = [...new Set(results[i].addrs)].sort().join(' ');
+        if (lane.dnsSets[r.key] != null && lane.dnsSets[r.key] !== set) lane.dnsChanges++;
+        lane.dnsSets[r.key] = set;
+        results[i].addrs.forEach((a) => lane.dnsSeen.add(a));
+    });
     RESOLVERS.forEach((r, i) => { if (results[i] || !lane.dns[r.key]) lane.dns[r.key] = results[i]; });
     renderServer(lane);
+    renderNote(lane);
 }
 function renderServer(lane) {
     const el = lane.card.querySelector('[data-role=srv]');
@@ -687,8 +699,8 @@ async function probe(lane) {
 
 function updateIp(lane, ip) {
     const el = lane.card.querySelector('[data-role=myip]');
-    const note = lane.card.querySelector('[data-role=note]');
     if (lane.lastIp && lane.lastIp !== ip) lane.ipChanges++;
+    lane.ipSeen.add(ip);
     lane.lastIp = ip;
     el.textContent = '';
     el.append(ipLink(ip));
@@ -698,10 +710,19 @@ function updateIp(lane, ip) {
     if (fam === lane.want) setFam(lane, 'ok', `IPv${fam} ✓`);
     else if (fam) setFam(lane, 'warn', `got IPv${fam}`);
     else setFam(lane, 'bad', 'unexpected reply');
-    let msg = '';
-    if (lane.want === 6 && fam === 4) msg = 'No IPv6 path: reached over IPv4.';
-    if (lane.ipChanges) msg += (msg ? ' ' : '') + `Your address changed ${lane.ipChanges}× since load.`;
-    note.textContent = msg;
+    lane.okAt = Date.now();
+    lane.noV6 = lane.want === 6 && fam === 4;
+    renderNote(lane);
+}
+// Under the address: how old it is (since the last answer) and how old the DNS answers are, then what is off.
+const ago = (t) => { if (t == null) return '—'; const s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+    return s < 60 ? `${s}\u00a0s` : s < 3600 ? `${Math.floor(s / 60)}\u00a0min` : `${Math.floor(s / 3600)}\u00a0h`; };
+function renderNote(lane) {
+    const parts = [`ip age ${ago(lane.okAt)}`, `dns age ${ago(lane.dnsAt)}`];
+    if (lane.noV6) parts.push('no IPv6 path');
+    if (lane.ipChanges) parts.push(`ip changed ${lane.ipChanges}× (${lane.ipSeen.size} seen)`);
+    if (lane.dnsChanges) parts.push(`dns changed ${lane.dnsChanges}× (${lane.dnsSeen.size} seen)`);
+    lane.card.querySelector('[data-role=note]').textContent = parts.join(' · ');
 }
 
 // ---------- log ----------
@@ -718,7 +739,7 @@ function addRow(lane, seq, when) {
     const sent = cell('');
     sent.append(...stamp(clock(when)));
     tr.append(sent, cell(lane.label, 'lane-' + lane.key), cell(String(seq)));
-    for (let i = 0; i < 11; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
+    for (let i = 0; i < 12; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
     logBody.prepend(tr);
     totalShown = totalRequests + 1;
     renderLogCount();
@@ -747,6 +768,7 @@ function fillRow(tr, lane, rec) {
     set(9, [String(queueSize(lane)), '']);
     fillLocation(td[10], td[11], td[12], td[0]);
     fillSpeed(tr, td[13]);
+    fillAltitude(td[14]);
     logStore.append(tr);
 }
 
@@ -814,7 +836,9 @@ const logStore = (() => {
             frag.append(sepRow(run.head ? `run started ${run.head.s} · v${run.head.v}` : 'earlier run'));
             for (const it of run.rows.reverse()) {
                 const tr = document.createElement('tr');
-                for (const [text, cls, href] of it.r || upgradeCells(it.c)) {
+                const cells = (it.r || upgradeCells(it.c)).slice();
+                while (cells.length < 15) cells.push(['', 'loc']); // a column added since it was stored (alt m, v1.37.0)
+                for (const [text, cls, href] of cells) {
                     const td = cell(href ? '' : text, cls);
                     if (href) td.append(Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer', textContent: text }));
                     tr.append(td);
@@ -874,9 +898,9 @@ $('clearLog').addEventListener('click', () => {
         Object.assign(lane, {
             seq: 0, pending: null, inflight: 0, sent: 0, retries: 0, samples: { response: [], rtt: [] },
             ok: 0, timeouts: 0, errors: 0, done: 0, sentBytes: 0, readBytes: 0,
-            ipChanges: 0, jitter: null, prevRtt: null, qArea: 0, qArea2: 0, qTime: 0, qMin: null, qMax: null, qAt: performance.now()
+            ipChanges: 0, ipSeen: new Set(), dnsChanges: 0, dnsSeen: new Set(), dnsSets: {}, jitter: null, prevRtt: null, qArea: 0, qArea2: 0, qTime: 0, qMin: null, qMax: null, qAt: performance.now()
         });
-        lane.card.querySelector('[data-role=note]').textContent = '';
+        renderNote(lane);
     }
     intervals.length = 0;
     lastSendAt = null;
@@ -1137,7 +1161,7 @@ const geo = (() => {
         if (on) {
             state = 'waiting…';
             watchId = navigator.geolocation.watchPosition(
-                (pos) => { fix = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, t: Date.now() }; state = 'on'; },
+                (pos) => { fix = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, alt: pos.coords.altitude, altAcc: pos.coords.altitudeAccuracy, t: Date.now() }; state = 'on'; },
                 (err) => {
                     state = err.code === 1 ? 'location denied' : err.code === 3 ? 'no location fix yet' : 'location unavailable';
                     if (err.code === 1) set(false); // denied: turn the pin back off
@@ -1217,6 +1241,15 @@ function renderMotion() {
     if (!v2) { el.textContent = geo.get().on ? '—\u00a0km/h' : ''; return; }
     const g = v1 ? (v2.v - v1.v) / ((v2.t - v1.t) / 1000) / 9.80665 : null;
     el.textContent = `${(v2.v * 3.6).toFixed(1)}\u00a0km/h · ${g == null ? '—' : (g < 0 ? '−' : '') + Math.abs(g).toFixed(2)}\u00a0g`;
+}
+// Altitude from the location fix (GPS, above sea level), with its accuracy. Web pages cannot read the phone's
+// barometer, so this is satellite altitude: coarser, and only where the fix has one (a dash where not).
+function fillAltitude(td) {
+    const { fix, on } = geo.get();
+    td.textContent = '';
+    td.className = 'loc';
+    if (!on || !fix) return;
+    td.textContent = fix.alt == null ? '—' : `${Math.round(fix.alt)}${fix.altAcc != null ? ` ±${Math.round(fix.altAcc)}` : ''}`;
 }
 // Where the request was made: the latest location fix, linked to Apple Maps.
 function fillLocation(td, ageTd, accTd, sentTd) {
@@ -1361,20 +1394,21 @@ function gpxText() {
         const m = a && /ll=(-?[\d.]+),(-?[\d.]+)/.exec(a.href);
         if (!m) continue;
         const http = tr.cells[4].textContent;
-        pts.push({ lat: m[1], lon: m[2], t: tr.cells[0].textContent, ok: /^2\d\d$/.test(http),
+        const ele = tr.cells[14] ? parseFloat(tr.cells[14].textContent) : NaN;
+        pts.push({ lat: m[1], lon: m[2], ele: isFinite(ele) ? `<ele>${ele}</ele>` : '', t: tr.cells[0].textContent, ok: /^2\d\d$/.test(http),
             what: `${tr.cells[1].textContent} #${tr.cells[2].textContent} ${http}` });
     }
     pts.sort((x, y) => x.t < y.t ? -1 : x.t > y.t ? 1 : 0);
     // Waypoints where a request timed out or failed: where the connection dropped.
     const wpts = pts.filter((p) => !p.ok).map((p) =>
-        `  <wpt lat="${p.lat}" lon="${p.lon}"><time>${p.t}</time><name>${esc(p.what)}</name></wpt>`);
+        `  <wpt lat="${p.lat}" lon="${p.lon}">${p.ele}<time>${p.t}</time><name>${esc(p.what)}</name></wpt>`);
     // The track: each new position once; a gap of over 5 minutes (another run) starts a new segment.
     const segs = [];
     let prev = null;
     for (const p of pts) {
         if (!prev || Date.parse(p.t) - Date.parse(prev.t) > 300000) segs.push([]);
         else if (p.lat === prev.lat && p.lon === prev.lon) { prev = p; continue; }
-        segs[segs.length - 1].push(`      <trkpt lat="${p.lat}" lon="${p.lon}"><time>${p.t}</time></trkpt>`);
+        segs[segs.length - 1].push(`      <trkpt lat="${p.lat}" lon="${p.lon}">${p.ele}<time>${p.t}</time></trkpt>`);
         prev = p;
     }
     return `<?xml version="1.0" encoding="UTF-8"?>
@@ -1408,6 +1442,7 @@ $('helpBtn').addEventListener('click', () => {
 
 setInterval(() => {
     renderAgg();
+    for (const lane of Object.values(LANES)) renderNote(lane);
     const s = Math.floor((Date.now() - startedAt) / 1000);
     $('elapsed').textContent = `uptime ${Math.floor(s / 3600)}h\u00a0${pad(Math.floor(s / 60) % 60)}m\u00a0${pad(s % 60)}s`;
 }, 500);
@@ -1532,6 +1567,7 @@ setRunState();
 // The whole page is laid out, every figure a dash or a zero, before the first request goes out: nothing
 // appears, disappears or moves when the answers come in.
 renderAgg();
+for (const lane of Object.values(LANES)) renderNote(lane);
 tick();
 })();
 </script>
