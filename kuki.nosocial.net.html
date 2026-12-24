@@ -477,7 +477,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.50.0';
+const APP_VERSION = '1.51.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1364,7 +1364,8 @@ function fillAltitude(td) {
     td.textContent = '';
     td.className = 'loc';
     if (!on || !fix) return;
-    td.textContent = fix.alt == null ? '—' : `${Math.round(fix.alt)}${fix.altAcc != null ? ` ±${Math.round(fix.altAcc)}` : ''}`;
+    // The accuracy first, so the altitudes line up on the right.
+    td.textContent = fix.alt == null ? '—' : `${fix.altAcc != null ? `±${Math.round(fix.altAcc)} ` : ''}${Math.round(fix.alt)}`;
 }
 // Where the request was made: the latest location fix, linked to Apple Maps.
 function fillLocation(td, ageTd, accTd, sentTd) {
@@ -1586,7 +1587,7 @@ function gpxText() {
         const m = a && /ll=(-?[\d.]+),(-?[\d.]+)/.exec(a.href);
         if (!m) continue;
         const http = tr.cells[4].textContent;
-        const ele = tr.cells[14] ? parseFloat(tr.cells[14].textContent) : NaN;
+        const ele = tr.cells[14] ? parseFloat(tr.cells[14].textContent.replace(/±\s*\d+/, '').trim()) : NaN; // "±9 352" (or "352 ±9" before v1.51.0)
         const mark = tr.cells[1].textContent === 'mark';
         pts.push({ lat: m[1], lon: m[2], ele: isFinite(ele) ? `<ele>${ele}</ele>` : '', t: tr.cells[0].textContent, ok: /^2\d\d$/.test(http), mark,
             what: mark ? `mark ${tr.cells[0].textContent.slice(11, 19)}` : `${tr.cells[1].textContent} #${tr.cells[2].textContent} ${http}` });
