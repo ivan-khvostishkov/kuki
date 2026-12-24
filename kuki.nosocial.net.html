@@ -171,6 +171,23 @@ tbody tr:hover { background: var(--surface-hover); }
 .markbtn:active { background: var(--accent); color: #fff; }
 @media print { .markbtn { display: none; } }
 #log td.lane-mark { color: #be185d; font-weight: 600; }
+/* Mark colours: tap a mark row to pick one; the text turns white on dark ones. */
+#log td.mk-red, #log td.lane-mark.mk-red { background: #ef4444; color: #fff; }
+#log td.mk-orange, #log td.lane-mark.mk-orange { background: #f97316; color: #111827; }
+#log td.mk-yellow, #log td.lane-mark.mk-yellow { background: #facc15; color: #111827; }
+#log td.mk-green, #log td.lane-mark.mk-green { background: #22c55e; color: #111827; }
+#log td.mk-cyan, #log td.lane-mark.mk-cyan { background: #06b6d4; color: #111827; }
+#log td.mk-blue, #log td.lane-mark.mk-blue { background: #3b82f6; color: #fff; }
+#log td.mk-magenta, #log td.lane-mark.mk-magenta { background: #d946ef; color: #fff; }
+#log td.mk-white, #log td.lane-mark.mk-white { background: #ffffff; color: #111827; }
+#log td.mk-gray, #log td.lane-mark.mk-gray { background: #777777; color: #fff; }
+#log td.mk-black, #log td.lane-mark.mk-black { background: #000000; color: #fff; }
+#log td[class*="mk-"] a { color: inherit; }
+#log td.mk-white, #log td.lane-mark.mk-white { box-shadow: inset 0 1px 0 var(--border), inset 0 -1px 0 var(--border); }
+.palette { position: fixed; z-index: 50; display: flex; flex-wrap: wrap; gap: 8px; max-width: 220px; padding: 10px; background: #fff;
+    border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); }
+.palette button { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .25); cursor: pointer; }
+@media print { .palette { display: none !important; } }
 .iconbtn { width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; box-shadow: none; position: relative; transition: background 0.2s, color 0.2s, border-color 0.2s; }
 @media (hover: hover) { .iconbtn:hover { color: var(--accent); border-color: var(--accent); background: transparent; box-shadow: none; } }
 .iconbtn .ico { width: 18px; height: 18px; fill: none; }
@@ -326,7 +343,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
         <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The log header shows the latest speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative). <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). The age (s) links to the local time and time zone there, and the error radius (Δ m) to a time zone converter set to the moment the request was sent, both on timeanddate.com.
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
-        <p><b>mark</b> (above the log) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a <b>mark</b> row at that exact moment, with the location when it is on (a waypoint in the GPX); its <b>rtt</b> is that ±N, the device's own lane: CPU, memory, UI.</p>
+        <p><b>mark</b> (above the log) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a <b>mark</b> row at that exact moment (tap the row to give it a colour), with the location when it is on (a waypoint in the GPX); its <b>rtt</b> is that ±N, the device's own lane: CPU, memory, UI.</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
             Local storage stays empty unless you turn on <b>persist</b> (the storage button): then the log is kept there under one key, <code>kuki.log</code>, and survives restarts; turn it off to remove it. The bin button next to it clears the log and all metrics.
             Anything else the Browser card counts was put there by you or a browser extension. To look yourself:</p>
@@ -453,7 +470,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.42.0';
+const APP_VERSION = '1.43.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -831,7 +848,7 @@ const logStore = (() => {
         const tr = document.createElement('tr');
         tr.className = 'sep';
         const td = cell(text);
-        td.colSpan = 14;
+        td.colSpan = 15;
         tr.append(td);
         return tr;
     }
@@ -844,6 +861,8 @@ const logStore = (() => {
         data = ''; rows = 0; full = false;
         markStart();
     };
+    // A mark's colour, chosen after the row was stored: one more line, applied on restore (the latest wins).
+    api.recolor = (ts, colour) => { if (api.on) write(JSON.stringify({ m: ts, k: colour })); };
     api.status = () => full ? `${rows}\u00a0stored, storage full` : `${rows}\u00a0stored`;
     api.append = (tr) => {
         if (!api.on) return;
@@ -862,6 +881,9 @@ const logStore = (() => {
             if (!line) continue;
             try { items.push(JSON.parse(line)); } catch (e) { /* skip a damaged line */ }
         }
+        const colours = new Map(); // mark time -> colour, in the order they were chosen
+        for (const it of items) if (it.m) colours.set(it.m, it.k);
+        for (let i = items.length - 1; i >= 0; i--) if (items[i].m) items.splice(i, 1);
         const key = (it) => { const c = it.r || it.c; return it.s || (c && c[0] && c[0][0]) || ''; };
         items.sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
         // Group into runs (each begins at its start line), then show the newest run first, each headed by its start.
@@ -882,6 +904,7 @@ const logStore = (() => {
                     if (href) td.append(Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer', textContent: text }));
                     tr.append(td);
                 }
+                if (tr.cells[1] && tr.cells[1].textContent === 'mark' && colours.has(tr.cells[0].textContent)) paintMark(tr, colours.get(tr.cells[0].textContent));
                 frag.append(tr);
                 rows++;
             }
@@ -1413,6 +1436,48 @@ async function saveFile(file) {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 $('downloadBtn').addEventListener('click', downloadReport);
+
+// ---------- mark colours: tap a mark row, pick a dot; the row takes that background ----------
+const MARK_COLOURS = [['red', '#ef4444'], ['orange', '#f97316'], ['yellow', '#facc15'], ['green', '#22c55e'], ['cyan', '#06b6d4'], ['blue', '#3b82f6'], ['magenta', '#d946ef'], ['white', '#ffffff'], ['gray', '#777777'], ['black', '#000000']];
+function paintMark(tr, colour) {
+    for (const td of tr.cells) {
+        for (const c of [...td.classList]) if (c.startsWith('mk-')) td.classList.remove(c);
+        if (colour) td.classList.add('mk-' + colour);
+    }
+}
+(() => {
+    let pal = null;
+    const close = () => { if (pal) { pal.remove(); pal = null; } };
+    logBody.addEventListener('click', (e) => {
+        if (e.target.closest('a')) return; // the row's links still work
+        const tr = e.target.closest('tr');
+        if (!tr || !tr.cells[1] || tr.cells[1].textContent !== 'mark') return;
+        close();
+        pal = document.createElement('div');
+        pal.className = 'palette';
+        pal.setAttribute('role', 'dialog');
+        pal.setAttribute('aria-label', 'Mark colour');
+        for (const [name, hex] of MARK_COLOURS) {
+            const b = Object.assign(document.createElement('button'), { type: 'button', title: name });
+            b.setAttribute('aria-label', name);
+            b.style.background = hex;
+            b.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                paintMark(tr, name);
+                logStore.recolor(tr.cells[0].textContent, name);
+                close();
+            });
+            pal.append(b);
+        }
+        document.body.append(pal);
+        const w = pal.offsetWidth, h = pal.offsetHeight;
+        pal.style.left = Math.max(8, Math.min(e.clientX - w / 2, innerWidth - w - 8)) + 'px';
+        pal.style.top = Math.max(8, Math.min(e.clientY + 12, innerHeight - h - 8)) + 'px';
+        e.stopPropagation();
+    });
+    document.addEventListener('click', (e) => { if (pal && !pal.contains(e.target)) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+})();
 
 // ---------- mark: a marker row at the moment of the press, with the location when it is on ----------
 // The button is a clock, redrawn on every frame: the current UTC time and, as ±N ms, the time between its last
