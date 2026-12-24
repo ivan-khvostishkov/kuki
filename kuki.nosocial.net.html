@@ -357,8 +357,8 @@ html.paged .serverip { overflow-wrap: anywhere; }
         </div>
         <!-- Reference latencies, for reading the measured ones: the least time light in vacuum (c = 299,792.458 km/s) needs. -->
         <div class="reflight">light, at least: around the equator (40,075&nbsp;km) <b>133.7&nbsp;ms</b> ·
-            to a geostationary satellite (35,786&nbsp;km up, <a href="https://maps.apple.com/?ll=0,19.2&amp;q=Astra%2019.2%C2%B0E" target="_blank" rel="noopener noreferrer">Astra 19.2°E</a>)
-            <b>119.4&nbsp;ms</b>, a request and answer relayed by it <b>477.5&nbsp;ms</b></div>
+            to a geostationary satellite and back (2&nbsp;×&nbsp;35,786&nbsp;km, <a href="https://maps.apple.com/?ll=0,19.2&amp;q=Astra%2019.2%C2%B0E" target="_blank" rel="noopener noreferrer">Astra 19.2°E</a>)
+            <b>238.7&nbsp;ms</b></div>
     </section>
 
     <section class="grid2">
@@ -420,7 +420,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.38.0';
+const APP_VERSION = '1.39.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
