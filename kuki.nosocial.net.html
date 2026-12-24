@@ -158,6 +158,7 @@ tbody tr:hover { background: var(--surface-hover); }
 #logCard h2 { align-items: center; }
 .log-tools { display: inline-flex; align-items: center; gap: 8px; }
 #persistStatus:not(:empty)::before { content: '· '; }
+#motion:not(:empty)::after { content: ' ·'; }
 .iconbtn { width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; box-shadow: none; position: relative; transition: background 0.2s, color 0.2s, border-color 0.2s; }
 @media (hover: hover) { .iconbtn:hover { color: var(--accent); border-color: var(--accent); background: transparent; box-shadow: none; } }
 .iconbtn .ico { width: 18px; height: 18px; fill: none; }
@@ -192,7 +193,7 @@ html.snapshot #printFoot { width: 100%; max-width: 1200px; margin: 0 auto; paddi
    rely on print styles: apps that turn the report into a PDF (Acrobat, for one) lay it out with screen styles. */
 html.paged .scroll-x { overflow: visible; container-type: inline-size; }
 html.paged table { --fit: 31; font-size: clamp(6.5px, calc(100cqw / var(--fit)), 0.82rem); }
-html.paged #log { --fit: 72; }
+html.paged #log { --fit: 76; }
 html.paged th, html.paged td { padding: 0.15em 0.4em; }
 html.paged th { position: static; white-space: normal; vertical-align: bottom; }
 html.paged #log td:nth-child(4) { white-space: normal; overflow-wrap: anywhere; } /* a long IPv6 address takes two lines */
@@ -299,7 +300,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
             with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
-        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The age (s) links to the local time and time zone there, and the error radius (Δ m) to a time zone converter set to the moment the request was sent, both on timeanddate.com.
+        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to Apple Maps, so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The log header shows the latest speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative). <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. The age (s) links to the local time and time zone there, and the error radius (Δ m) to a time zone converter set to the moment the request was sent, both on timeanddate.com.
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
@@ -382,12 +383,12 @@ html.paged .serverip { overflow-wrap: anywhere; }
     </section>
 
     <section class="card" id="logCard">
-        <h2><span>Log (newest first)</span><span class="log-tools"><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
+        <h2><span>Log (newest first)</span><span class="log-tools"><span id="motion"></span><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
         <div class="scroll-x">
             <table id="log">
-                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>queue</th><th><a id="gpxLink" title="Download the route (GPX)">lat°, lon°</a></th><th>age s</th><th>Δ m</th></tr></thead>
+                <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>your ip</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>queue</th><th><a id="gpxLink" title="Download the route (GPX)">lat°, lon°</a></th><th>age s</th><th>Δ m</th><th>km/h</th></tr></thead>
                 <tbody></tbody>
-                <tfoot class="print-spacer"><tr><td colspan="13"></td></tr></tfoot>
+                <tfoot class="print-spacer"><tr><td colspan="14"></td></tr></tfoot>
             </table>
         </div>
     </section>
@@ -412,7 +413,7 @@ html.paged .serverip { overflow-wrap: anywhere; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.35.0';
+const APP_VERSION = '1.36.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -717,7 +718,7 @@ function addRow(lane, seq, when) {
     const sent = cell('');
     sent.append(...stamp(clock(when)));
     tr.append(sent, cell(lane.label, 'lane-' + lane.key), cell(String(seq)));
-    for (let i = 0; i < 10; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
+    for (let i = 0; i < 11; i++) tr.append(cell(i === 0 ? '…' : '', 'pend'));
     logBody.prepend(tr);
     totalShown = totalRequests + 1;
     renderLogCount();
@@ -745,6 +746,7 @@ function fillRow(tr, lane, rec) {
     set(8, [String(rec.read), '']);
     set(9, [String(queueSize(lane)), '']);
     fillLocation(td[10], td[11], td[12], td[0]);
+    fillSpeed(tr, td[13]);
     logStore.append(tr);
 }
 
@@ -788,7 +790,7 @@ const logStore = (() => {
             const a = td.querySelector('a');
             return a ? [td.textContent, td.className, a.href] : [td.textContent, td.className];
         });
-        write(JSON.stringify({ c: cells }));
+        write(JSON.stringify({ r: cells })); // "r": the current layout ("c": rows of earlier versions)
         if (!full) rows++;
         renderLogCount();
     };
@@ -799,20 +801,20 @@ const logStore = (() => {
             if (!line) continue;
             try { items.push(JSON.parse(line)); } catch (e) { /* skip a damaged line */ }
         }
-        const key = (it) => it.s || (it.c && it.c[0] && it.c[0][0]) || '';
+        const key = (it) => { const c = it.r || it.c; return it.s || (c && c[0] && c[0][0]) || ''; };
         items.sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
         // Group into runs (each begins at its start line), then show the newest run first, each headed by its start.
         const runs = [];
         for (const it of items) {
             if (it.s || !runs.length) runs.push({ head: it.s ? it : null, rows: [] });
-            if (it.c) runs[runs.length - 1].rows.push(it);
+            if (it.r || it.c) runs[runs.length - 1].rows.push(it);
         }
         const frag = document.createDocumentFragment();
         for (const run of runs.reverse()) {
             frag.append(sepRow(run.head ? `run started ${run.head.s} · v${run.head.v}` : 'earlier run'));
             for (const it of run.rows.reverse()) {
                 const tr = document.createElement('tr');
-                for (const [text, cls, href] of upgradeCells(it.c)) {
+                for (const [text, cls, href] of it.r || upgradeCells(it.c)) {
                     const td = cell(href ? '' : text, cls);
                     if (href) td.append(Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer', textContent: text }));
                     tr.append(td);
@@ -826,14 +828,15 @@ const logStore = (() => {
     }
     // Rows stored by earlier versions: the running totals (Σ sent, Σ read, cells 9 and 10) are dropped, as the
     // counters carry them; before v1.22.0 age and accuracy also shared one "(12 s) ±5 m" cell.
+    // Since v1.36.0 a speed cell ends each row; older rows get an empty one.
     function upgradeCells(c) {
-        if (c.length !== 14 && c.length !== 15) return c;
         c = c.map((x) => x.slice());
         if (c.length === 14) {
             const acc = /^\((\d+)\u00a0s\) ±(\d+)\u00a0m$/.exec(c[13][0]);
             c.splice(13, 1, [acc ? acc[1] : c[13][0], c[13][1]], [acc ? acc[2] : '', c[13][1]]);
         }
-        c.splice(9, 2);
+        if (c.length === 15) c.splice(9, 2);
+        if (c.length === 13) c.push(['', 'loc']);
         return c;
     }
     function start() {
@@ -880,6 +883,7 @@ $('clearLog').addEventListener('click', () => {
     totalRequests = totalShown = 0;
     startedAt = Date.now();
     logBody.textContent = '';
+    renderMotion();
     updateGpxLink(true);
     logStore.reset();
     heartbeat.idle(); // numbering starts again
@@ -1155,6 +1159,65 @@ const geo = (() => {
 function extLink(href, text) {
     return Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer', textContent: text });
 }
+// Ground speed, km/h. A row's fix was taken at "sent at" minus its age. Going back through earlier rows, the first
+// fix taken at least 3 s before (the ages are whole seconds, so two fix times can be off by up to 1 s together) and
+// farther away than twice the two error radii added (the circles apart, with room to spare: really moved, not
+// noise) gives distance over time. None within 5 minutes: a dash (not moving measurably, or no fixes).
+function fixOf(tr) {
+    const c = tr.cells;
+    const a = c.length > 12 && c[10].querySelector('a[href^="https://maps.apple.com/"]');
+    const m = a && /ll=(-?[\d.]+),(-?[\d.]+)/.exec(a.href);
+    const age = m && parseFloat(c[11].textContent), acc = m && parseFloat(c[12].textContent);
+    if (!m || !isFinite(age) || !isFinite(acc)) return null;
+    return { lat: +m[1], lon: +m[2], acc, t: Date.parse(c[0].textContent) - age * 1000 };
+}
+function metres(p, q) { // haversine
+    const R = 6371008.8, rad = Math.PI / 180;
+    const a = Math.sin((q.lat - p.lat) * rad / 2) ** 2 + Math.cos(p.lat * rad) * Math.cos(q.lat * rad) * Math.sin((q.lon - p.lon) * rad / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+function fillSpeed(tr, td) {
+    td.textContent = '';
+    td.className = 'loc';
+    const cur = fixOf(tr);
+    if (!cur) { renderMotion(); return; }
+    for (let row = tr.nextElementSibling; row; row = row.nextElementSibling) {
+        const p = fixOf(row);
+        if (!p) continue;
+        const dt = cur.t - p.t;
+        if (dt > 300000) break;
+        if (dt < 3000) continue;
+        const d = metres(cur, p);
+        if (d >= 2 * (cur.acc + p.acc)) {
+            td.textContent = (d / dt * 3600).toFixed(1);
+            td.dataset.v = d / dt * 1000;       // m/s
+            td.dataset.t = (cur.t + p.t) / 2;   // a speed belongs to the middle of its interval
+            renderMotion();
+            return;
+        }
+    }
+    td.textContent = '—';
+    renderMotion();
+}
+// The log header: the latest speed, and the acceleration in g from it and the latest earlier speed whose
+// interval middle lies at least 3 s before (the same rule as for the fixes). Signed: braking is negative.
+function renderMotion() {
+    const el = $('motion');
+    if (!geo.get().on) { el.textContent = ''; return; }
+    let v2 = null, v1 = null;
+    for (const row of logBody.rows) {
+        const td = row.cells[13];
+        if (!td) continue;
+        if (td.dataset.v == null) { if (v2 == null && td.textContent === '—') break; continue; }
+        const v = { v: +td.dataset.v, t: +td.dataset.t };
+        if (!v2) { v2 = v; continue; }
+        if (v2.t - v.t > 300000) break;
+        if (v2.t - v.t >= 3000) { v1 = v; break; }
+    }
+    if (!v2) { el.textContent = geo.get().on ? '—\u00a0km/h' : ''; return; }
+    const g = v1 ? (v2.v - v1.v) / ((v2.t - v1.t) / 1000) / 9.80665 : null;
+    el.textContent = `${(v2.v * 3.6).toFixed(1)}\u00a0km/h · ${g == null ? '—' : (g < 0 ? '−' : '') + Math.abs(g).toFixed(2)}\u00a0g`;
+}
 // Where the request was made: the latest location fix, linked to Apple Maps.
 function fillLocation(td, ageTd, accTd, sentTd) {
     const { fix, state: geoState, on } = geo.get();
@@ -1167,7 +1230,8 @@ function fillLocation(td, ageTd, accTd, sentTd) {
     a.href = `https://maps.apple.com/?ll=${fix.lat},${fix.lon}&q=${encodeURIComponent(`${fix.lat},${fix.lon}`)}`;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
-    const age = Math.round((Date.now() - fix.t) / 1000);
+    // How old the fix was when the request went out: "sent at" minus the age is when the fix was taken.
+    const age = Math.round((Date.parse(sentTd.textContent) - fix.t) / 1000);
     // Shown rounded to 2 decimals (about 1 km); the map link keeps full precision.
     a.textContent = `${fix.lat.toFixed(2)}, ${fix.lon.toFixed(2)}`;
     // How old the fix is (s) and its error radius (m); the units are in the headers.
