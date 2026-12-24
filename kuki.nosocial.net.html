@@ -396,9 +396,9 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
             <div class="metric"><div class="label">8.8.8.8 DNS RTT jitter (RFC 3550)</div><div class="value" id="jit-gg">—</div><div class="sub" id="jitm-gg">&nbsp;</div></div>
         </div>
         <!-- Reference latencies, for reading the measured ones: the least time light in vacuum (c = 299,792.458 km/s) needs. -->
-        <div class="reflight">light, at least: around the equator (40,075&nbsp;km) <b>133.7&nbsp;ms</b> ·
-            to a geostationary satellite and back (2&nbsp;×&nbsp;35,786&nbsp;km, <a href="https://maps.apple.com/?ll=0,19.2&amp;q=Astra%2019.2%C2%B0E" target="_blank" rel="noopener noreferrer">Astra 19.2°E</a>)
-            <b>238.7&nbsp;ms</b></div>
+        <div class="reflight">light, at least: around the <a id="refEarth" href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener noreferrer">Earth</a>'s equator (40,075&nbsp;km) <b>133.7&nbsp;ms</b> ·
+            to a <a href="https://www.n2yo.com/satellites/?c=10" target="_blank" rel="noopener noreferrer">geostationary satellite</a> and back (2&nbsp;×&nbsp;35,786&nbsp;km) <b>238.7&nbsp;ms</b> ·
+            to the <a id="refMoon" href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener noreferrer">Moon</a> (384,400&nbsp;km, mean) <b>1282.2&nbsp;ms</b> one way</div>
     </section>
 
     <section class="grid2">
@@ -470,7 +470,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.43.0';
+const APP_VERSION = '1.44.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1691,6 +1691,17 @@ const CERTS_RECORDED = '2026-12-11';
 renderEnv();
 setInterval(renderEnv, 5000);
 
+// Reference bodies on NASA JPL Horizons, the ephemeris service for every solar system body: today's
+// celestial coordinates (RA/Dec), distance and one-way light time, as plain text. The Earth as seen from the
+// Sun (its physical data has the equatorial radius), the Moon as seen from the Earth's centre. Geostationary
+// satellites are not in Horizons; their link is N2YO's live list.
+(function horizonsLinks() {
+    const day = new Date().toISOString().slice(0, 10), next = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const link = (body, center) => 'https://ssd.jpl.nasa.gov/api/horizons.api?format=text&OBJ_DATA=YES&MAKE_EPHEM=YES&EPHEM_TYPE=OBSERVER' +
+        `&COMMAND='${body}'&CENTER='${center}'&START_TIME='${day}'&STOP_TIME='${next}'&STEP_SIZE='1%20h'&QUANTITIES='1,20,21'`;
+    $('refEarth').href = link(399, '500@10');
+    $('refMoon').href = link(301, '500@399');
+})();
 $('appVersion').textContent = 'v' + APP_VERSION;
 $('footVersion').textContent = 'v' + APP_VERSION;
 
