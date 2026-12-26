@@ -168,7 +168,6 @@ tbody tr:hover { background: var(--surface-hover); }
 #logCard h2 { align-items: center; }
 .log-tools { display: inline-flex; align-items: center; gap: 8px; }
 #persistStatus:not(:empty)::before { content: '· '; }
-#motion:not(:empty)::after { content: ' ·'; }
 /* Mark: a live UTC clock that is also the button; ±N is the time between its last two redraws (how responsive the page is). */
 .markbar { display: flex; justify-content: flex-end; margin-bottom: -6px; }
 @media print { .markbar { display: none; } }
@@ -349,7 +348,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
             with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
-        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to the local time and time zone there (timeanddate.com; copy the place from there, or download the GPX, for a map), so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The log header shows the latest speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative). <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). 
+        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to the local time and time zone there (timeanddate.com; copy the place from there, or download the GPX, for a map), so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The Timing card shows the latest ground speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative), next to the speeds of sound and light for reference. <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). 
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
         <p><b>mark</b> (above the log, on the right) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a row in the <b>time</b> lane at that exact moment (tap the row to give it a colour), with the location when it is on (a waypoint in the GPX); its <b>rtt</b> is that ±N, the device's own lane: CPU, memory, UI.</p>
@@ -403,11 +402,13 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
             <div class="metric"><div class="label">IPv4 RTT jitter (RFC 3550)</div><div class="value" id="jit-v4">—</div><div class="sub" id="jitm-v4">&nbsp;</div></div>
             <div class="metric"><div class="label">1.1.1.1 DNS RTT jitter (RFC 3550)</div><div class="value" id="jit-cf">—</div><div class="sub" id="jitm-cf">&nbsp;</div></div>
             <div class="metric"><div class="label">8.8.8.8 DNS RTT jitter (RFC 3550)</div><div class="value" id="jit-gg">—</div><div class="sub" id="jitm-gg">&nbsp;</div></div>
+            <div class="metric"><div class="label">Ground speed (GPS)</div><div class="value" id="spdVal">—</div><div class="sub" id="spdSub">acceleration —</div></div>
         </div>
         <!-- Reference latencies, for reading the measured ones: the least time light in vacuum (c = 299,792.458 km/s) needs. -->
         <div class="reflight">light, at least: around the <a id="refEarth" href="https://eyes.nasa.gov/apps/solar-system/#/earth" target="_blank" rel="noopener noreferrer">Earth</a>'s equator (40,075&nbsp;km) <b>133.7&nbsp;ms</b> ·
             to a <a href="https://eyes.nasa.gov/apps/earth/" target="_blank" rel="noopener noreferrer">geostationary satellite</a> and back (2&nbsp;×&nbsp;35,786&nbsp;km) <b>238.7&nbsp;ms</b> ·
-            to the <a id="refMoon" href="https://eyes.nasa.gov/apps/solar-system/#/moon" target="_blank" rel="noopener noreferrer">Moon</a> (384,400&nbsp;km, mean) <b>1282.2&nbsp;ms</b> one way</div>
+            to the <a id="refMoon" href="https://eyes.nasa.gov/apps/solar-system/#/moon" target="_blank" rel="noopener noreferrer">Moon</a> (384,400&nbsp;km, mean) <b>1282.2&nbsp;ms</b> one way ·
+            speed of sound <b>1,235&nbsp;km/h</b> (343&nbsp;m/s, air at 20&nbsp;°C), of light <b>1,079,252,849&nbsp;km/h</b></div>
     </section>
 
     <section class="grid2">
@@ -452,7 +453,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 
     <div class="markbar" id="markBar"><button id="markBtn" type="button" class="markbtn" title="Log this moment in the time lane (location included when on)">mark</button></div>
     <section class="card" id="logCard">
-        <h2><span class="log-title">Log (newest first)</span><span class="log-tools"><span id="motion"></span><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
+        <h2><span class="log-title">Log (newest first)</span><span class="log-tools"><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
         <div class="scroll-x">
             <table id="log">
                 <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>IP</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>queue</th><th><a id="gpxLink" title="Download the route (GPX)">lat°, lon°</a></th><th>age s</th><th>Δ m</th><th>km/h</th><th>alt m</th></tr></thead>
@@ -482,7 +483,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.56.0';
+const APP_VERSION = '1.57.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1361,11 +1362,11 @@ function fillSpeed(tr, td) {
     td.textContent = '—';
     renderMotion();
 }
-// The log header: the latest speed, and the acceleration in g from it and the latest earlier speed whose
+// The Timing card: the latest speed, and the acceleration in g from it and the latest earlier speed whose
 // interval middle lies at least 3 s before (the same rule as for the fixes). Signed: braking is negative.
 function renderMotion() {
-    const el = $('motion');
-    if (!geo.get().on) { el.textContent = ''; return; }
+    const el = $('spdVal'), sub = $('spdSub');
+    if (!geo.get().on) { el.textContent = '—'; sub.textContent = 'acceleration — · location off'; return; }
     let v2 = null, v1 = null;
     for (const row of logBody.rows) {
         const td = row.cells[13];
@@ -1376,9 +1377,10 @@ function renderMotion() {
         if (v2.t - v.t > 300000) break;
         if (v2.t - v.t >= 3000) { v1 = v; break; }
     }
-    if (!v2) { el.textContent = geo.get().on ? '—\u00a0km/h' : ''; return; }
+    if (!v2) { el.textContent = '—'; sub.textContent = 'acceleration —'; return; }
     const g = v1 ? (v2.v - v1.v) / ((v2.t - v1.t) / 1000) / 9.80665 : null;
-    el.textContent = `${(v2.v * 3.6).toFixed(1)}\u00a0km/h · ${g == null ? '—' : (g < 0 ? '−' : '') + Math.abs(g).toFixed(2)}\u00a0g`;
+    el.textContent = `${(v2.v * 3.6).toFixed(1)}\u00a0km/h`;
+    sub.textContent = `acceleration ${g == null ? '—' : (g < 0 ? '−' : '') + Math.abs(g).toFixed(2) + '\u00a0g'}`;
 }
 // Altitude from the location fix (GPS, above sea level), with its accuracy. Web pages cannot read the phone's
 // barometer, so this is satellite altitude: coarser, and only where the fix has one (a dash where not).
@@ -1824,6 +1826,7 @@ setRunState();
 // appears, disappears or moves when the answers come in.
 renderAgg();
 for (const lane of IP_LANES) renderNote(lane);
+renderMotion();
 tick();
 })();
 </script>
