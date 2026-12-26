@@ -193,6 +193,16 @@ tbody tr:hover { background: var(--surface-hover); }
 #log td.mk-black, #log td.lane-mark.mk-black { background: #000000; color: #fff; }
 #log td[class*="mk-"] a { color: inherit; }
 #log td.mk-white, #log td.lane-mark.mk-white { box-shadow: inset 0 1px 0 var(--border), inset 0 -1px 0 var(--border); }
+/* How the speed was worked out: a popup over the page. */
+.speedpop { position: fixed; z-index: 60; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(340px, calc(100vw - 16px));
+    max-height: calc(100vh - 16px); overflow-y: auto; background: #fff; border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .25); padding: 12px 14px; font-size: 0.8rem; color: var(--text-2); }
+.speedpop svg { display: block; margin: 8px auto; max-width: 100%; height: auto; }
+.speedpop .sphead { font-size: 0.9rem; color: var(--text); padding-right: 24px; }
+.speedpop .splegend { font-size: 0.72rem; line-height: 1.5; }
+.speedpop .spmath { margin-top: 8px; font-family: var(--mono); font-size: 0.68rem; line-height: 1.6; overflow-wrap: anywhere; }
+.speedpop .spclose { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 1.3rem; color: var(--muted); cursor: pointer; }
+@media print { .speedpop { display: none !important; } }
 .palette { position: fixed; z-index: 50; display: flex; flex-wrap: wrap; gap: 8px; max-width: 220px; padding: 10px; background: #fff;
     border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); }
 .palette button { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .25); cursor: pointer; }
@@ -350,7 +360,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
             with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
-        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to the local time and time zone there (timeanddate.com; copy the place from there, or download the GPX, for a map), so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The Timing card shows the latest ground speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative), next to the speeds of sound and light for reference. <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). 
+        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to the local time and time zone there (timeanddate.com; copy the place from there, or download the GPX, for a map), so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The Timing card shows the latest ground speed with its ± (tap it: a simulation plot and the formulas) and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative), next to the speeds of sound and light for reference. <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). 
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
         <p><b>mark</b> (above the log, on the right) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a row in the <b>time</b> lane at that exact moment (tap the row to give it a colour), with the location when it is on (a waypoint in the GPX); its <b>rtt</b> is that ±N, the device's own lane: CPU, memory, UI.</p>
@@ -485,7 +495,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.58.0';
+const APP_VERSION = '1.59.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1334,7 +1344,8 @@ function fixOf(tr) {
     const m = a && LOC_RE.exec(a.href);
     const age = m && parseFloat(c[11].textContent), acc = m && parseFloat(c[12].textContent);
     if (!m || !isFinite(age) || !isFinite(acc)) return null;
-    return { lat: +m[1], lon: +m[2], acc, t: Date.parse(c[0].textContent) - age * 1000 };
+    const sent = Date.parse(c[0].textContent);
+    return { lat: +m[1], lon: +m[2], acc, age, sent, t: sent - age * 1000 };
 }
 function metres(p, q) { // haversine
     const R = 6371008.8, rad = Math.PI / 180;
@@ -1357,12 +1368,82 @@ function fillSpeed(tr, td) {
             td.textContent = (d / dt * 3600).toFixed(1);
             td.dataset.v = d / dt * 1000;       // m/s
             td.dataset.t = (cur.t + p.t) / 2;   // a speed belongs to the middle of its interval
+            td._pair = { cur, p, d, dt };       // for the uncertainty simulation and its explanation
             renderMotion();
             return;
         }
     }
     td.textContent = '—';
     renderMotion();
+}
+// ---------- how sure the speed is: a Monte Carlo simulation of the two fixes it came from ----------
+// The age is whole seconds, so each fix's true age is anywhere in age ± 0.5 s (anything that rounds to it); the
+// position is anywhere from 0 to 2 × its accuracy away, in any direction. 100 draws of both fixes give 100
+// speeds: their spread is the ±. (Uniform in that range, as a deliberately generous model of the error.)
+const SIM_N = 100;
+function speedSim(pair) {
+    const { cur, p } = pair, rad = Math.PI / 180, R = 6371008.8;
+    const jitter = (f) => {
+        const age = f.age + Math.random() - 0.5, r = Math.random() * 2 * f.acc, th = Math.random() * 2 * Math.PI;
+        return { lat: f.lat + (r * Math.sin(th)) / R / rad, lon: f.lon + (r * Math.cos(th)) / (R * Math.cos(f.lat * rad)) / rad, t: f.sent - age * 1000 };
+    };
+    const A = [], B = [], v = [];
+    for (let i = 0; i < SIM_N; i++) {
+        const a = jitter(cur), b = jitter(p);
+        A.push(a); B.push(b);
+        v.push(metres(a, b) / Math.max(1e-3, (a.t - b.t) / 1000));
+    }
+    const mean = v.reduce((x, y) => x + y, 0) / SIM_N;
+    const sd = Math.sqrt(v.reduce((x, y) => x + (y - mean) ** 2, 0) / (SIM_N - 1));
+    const sorted = v.slice().sort((x, y) => x - y);
+    return { A, B, mean, sd, lo: percentile(sorted, 2.5), hi: percentile(sorted, 97.5), min: sorted[0], max: sorted[SIM_N - 1] };
+}
+function speedPopup(pair) {
+    document.querySelectorAll('.speedpop').forEach((x) => x.remove());
+    const { cur, p, d, dt } = pair, mc = pair.mc, rad = Math.PI / 180, R = 6371008.8;
+    // A local flat map in metres around the middle of the two fixes, east right, north up.
+    const lat0 = (cur.lat + p.lat) / 2, lon0 = (cur.lon + p.lon) / 2;
+    const xy = (f) => [(f.lon - lon0) * rad * R * Math.cos(lat0 * rad), (f.lat - lat0) * rad * R];
+    const pts = mc.A.map(xy).concat(mc.B.map(xy));
+    const cA = xy(cur), cB = xy(p);
+    let x0 = Math.min(cA[0] - 2 * cur.acc, cB[0] - 2 * p.acc), x1 = Math.max(cA[0] + 2 * cur.acc, cB[0] + 2 * p.acc);
+    let y0 = Math.min(cA[1] - 2 * cur.acc, cB[1] - 2 * p.acc), y1 = Math.max(cA[1] + 2 * cur.acc, cB[1] + 2 * p.acc);
+    for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const span = Math.max(x1 - x0, y1 - y0) * 1.08, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, S = 260;
+    const X = (x) => ((x - cx) / span + 0.5) * S, Y = (y) => (0.5 - (y - cy) / span) * S;
+    const bar = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((m) => m >= span / 5) || span / 5;
+    const dots = (list, col) => list.map(xy).map(([x, y]) => `<circle cx="${X(x).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="1.8" fill="${col}" fill-opacity=".75"/>`).join('');
+    const ring = (c, acc, col) => `<circle cx="${X(c[0]).toFixed(1)}" cy="${Y(c[1]).toFixed(1)}" r="${(2 * acc / span * S).toFixed(1)}" fill="none" stroke="${col}" stroke-dasharray="3 3"/>` +
+        `<circle cx="${X(c[0]).toFixed(1)}" cy="${Y(c[1]).toFixed(1)}" r="3.5" fill="${col}" stroke="#fff"/>`;
+    const svg = `<svg viewBox="0 0 ${S} ${S}" width="${S}" height="${S}" role="img" aria-label="The two fixes and 100 simulated positions of each">` +
+        `<rect width="${S}" height="${S}" fill="#f9fafb" stroke="#e5e7eb"/>` + dots(mc.B, '#f97316') + dots(mc.A, '#2563eb') +
+        ring(cB, p.acc, '#c2410c') + ring(cA, cur.acc, '#1d4ed8') +
+        `<line x1="10" y1="${S - 12}" x2="${(10 + bar / span * S).toFixed(1)}" y2="${S - 12}" stroke="#111827" stroke-width="2"/>` +
+        `<text x="10" y="${S - 17}" font-size="10" fill="#111827">${bar} m</text><text x="${S - 14}" y="16" font-size="11" fill="#6b7280">N↑</text></svg>`;
+    const clockOf = (ms) => new Date(ms).toISOString().slice(11, 23);
+    const kmh = (ms) => (ms * 3.6).toFixed(1);
+    const div = document.createElement('div');
+    div.className = 'speedpop';
+    div.setAttribute('role', 'dialog');
+    div.innerHTML = `<button type="button" class="spclose" aria-label="Close">×</button>
+        <div class="sphead">Ground speed <b>${kmh(d / dt * 1000)} ±${kmh(mc.sd)} km/h</b></div>
+        ${svg}
+        <div class="splegend"><span style="color:#1d4ed8">● now</span>: sent ${clockOf(cur.sent)}, age ${cur.age} s, ±${cur.acc} m · <span style="color:#c2410c">● earlier</span>: sent ${clockOf(p.sent)}, age ${p.age} s, ±${p.acc} m · rings: 2 × accuracy</div>
+        <div class="spmath">fix time t = sent − age<br>
+        t₁ = ${clockOf(cur.sent)} − ${cur.age} s = ${clockOf(cur.t)}<br>
+        t₀ = ${clockOf(p.sent)} − ${p.age} s = ${clockOf(p.t)}<br>
+        Δt = t₁ − t₀ = <b>${(dt / 1000).toFixed(3)} s</b> (needs ≥ 3 s)<br>
+        d = 2R·asin√(sin²(Δφ/2) + cos φ₀·cos φ₁·sin²(Δλ/2)), R = 6,371,008.8 m<br>
+        d = <b>${d.toFixed(1)} m</b> (needs ≥ 2·(${cur.acc} + ${p.acc}) = ${2 * (cur.acc + p.acc)} m)<br>
+        v = d / Δt = ${(d / dt * 1000).toFixed(2)} m/s × 3.6 = <b>${kmh(d / dt * 1000)} km/h</b><br>
+        simulation, ${SIM_N} draws of both fixes: age + U(−0.5, +0.5) s, position + U(0, 2·accuracy) m in a random direction<br>
+        v = ${kmh(mc.mean)} ±${kmh(mc.sd)} km/h (mean ± σ) · 95%: ${kmh(mc.lo)}–${kmh(mc.hi)} · range ${kmh(mc.min)}–${kmh(mc.max)}</div>`;
+    document.body.append(div);
+    const close = () => { div.remove(); document.removeEventListener('click', outside, true); document.removeEventListener('keydown', esc); };
+    const outside = (e) => { if (!div.contains(e.target)) close(); };
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    div.querySelector('.spclose').addEventListener('click', close);
+    setTimeout(() => { document.addEventListener('click', outside, true); document.addEventListener('keydown', esc); });
 }
 // The Timing card: the latest speed, and the acceleration in g from it and the latest earlier speed whose
 // interval middle lies at least 3 s before (the same rule as for the fixes). Signed: braking is negative.
@@ -1374,14 +1455,22 @@ function renderMotion() {
         const td = row.cells[13];
         if (!td) continue;
         if (td.dataset.v == null) { if (v2 == null && td.textContent === '—') break; continue; }
-        const v = { v: +td.dataset.v, t: +td.dataset.t };
+        const v = { v: +td.dataset.v, t: +td.dataset.t, td };
         if (!v2) { v2 = v; continue; }
         if (v2.t - v.t > 300000) break;
         if (v2.t - v.t >= 3000) { v1 = v; break; }
     }
     if (!v2) { el.textContent = '—'; sub.textContent = 'acceleration —'; return; }
     const g = v1 ? (v2.v - v1.v) / ((v2.t - v1.t) / 1000) / 9.80665 : null;
-    el.textContent = `${(v2.v * 3.6).toFixed(1)}\u00a0km/h`;
+    const pair = v2.td._pair;
+    el.textContent = '';
+    if (pair) { // live speeds: the ± from the simulation, and a link to how it was worked out
+        pair.mc = pair.mc || speedSim(pair);
+        const a = Object.assign(document.createElement('a'), { href: '#', className: 'tzlink', title: 'How this speed was worked out' });
+        a.textContent = `${(v2.v * 3.6).toFixed(1)} ±${(pair.mc.sd * 3.6).toFixed(1)}\u00a0km/h`;
+        a.addEventListener('click', (e) => { e.preventDefault(); speedPopup(pair); });
+        el.append(a);
+    } else el.textContent = `${(v2.v * 3.6).toFixed(1)}\u00a0km/h`;
     sub.textContent = `acceleration ${g == null ? '—' : (g < 0 ? '−' : '') + Math.abs(g).toFixed(2) + '\u00a0g'}`;
 }
 // Altitude from the location fix (GPS, above sea level), with its accuracy. Web pages cannot read the phone's
