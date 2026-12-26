@@ -360,7 +360,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
             so you can hear the connection while walking around with the phone in your pocket. While it plays, the phone keeps the page running
             with the screen locked.
             Turn it on before you lock the screen and keep the tab in front. iPhone: Low Power Mode may still stop it. Android: Battery Saver may stop it, and the browser needs battery use set to "unrestricted".</p>
-        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to the local time and time zone there (timeanddate.com; copy the place from there, or download the GPX, for a map), so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The Timing card shows the latest ground speed with its ± (tap it: a simulation plot and the formulas) and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative), next to the speeds of sound and light for reference. <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). 
+        <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to the local time and time zone there (timeanddate.com; copy the place from there, or download the GPX, for a map), so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The Time and space card shows the latest ground speed with its ± (tap it: a simulation plot and the formulas) and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative), next to the speeds of sound and light for reference. <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). 
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
         <p><b>mark</b> (above the log, on the right) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a row in the <b>time</b> lane at that exact moment (tap the row to give it a colour), with the location when it is on (a waypoint in the GPX); its <b>rtt</b> is that ±N, the device's own lane: CPU, memory, UI.</p>
@@ -406,7 +406,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 
 
     <section class="card">
-        <h2><span>Timing</span><span id="elapsed"></span></h2>
+        <h2><span>Time and space</span><span id="elapsed"></span></h2>
         <div class="jitter">
             <div class="metric"><div class="label">Send interval (target 1000&nbsp;ms)</div><div class="value" id="ivAvg">—</div><div class="sub" id="ivSub">&nbsp;</div></div>
             <div class="metric"><div class="label">Send jitter (σ of interval)</div><div class="value" id="ivStd">—</div><div class="sub" id="ivMax">&nbsp;</div></div>
@@ -495,7 +495,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.60.0';
+const APP_VERSION = '1.61.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1445,7 +1445,7 @@ function speedPopup(pair) {
     div.querySelector('.spclose').addEventListener('click', close);
     setTimeout(() => { document.addEventListener('click', outside, true); document.addEventListener('keydown', esc); });
 }
-// The Timing card: the latest speed, and the acceleration in g from it and the latest earlier speed whose
+// The Time and space card: the latest speed, and the acceleration in g from it and the latest earlier speed whose
 // interval middle lies at least 3 s before (the same rule as for the fixes). Signed: braking is negative.
 function renderMotion() {
     const el = $('spdVal'), sub = $('spdSub');
