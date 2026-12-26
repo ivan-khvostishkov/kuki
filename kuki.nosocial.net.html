@@ -170,7 +170,9 @@ tbody tr:hover { background: var(--surface-hover); }
 #persistStatus:not(:empty)::before { content: '· '; }
 #motion:not(:empty)::after { content: ' ·'; }
 /* Mark: a live UTC clock that is also the button; ±N is the time between its last two redraws (how responsive the page is). */
-.markbtn { margin-left: 8px; font-family: var(--mono); font-size: 0.75rem; font-weight: 600; letter-spacing: 0; text-transform: none;
+.markbar { display: flex; justify-content: flex-end; margin-bottom: -6px; }
+@media print { .markbar { display: none; } }
+.markbtn { font-family: var(--mono); font-size: 0.75rem; font-weight: 600; letter-spacing: 0; text-transform: none;
     color: var(--accent); background: #eff6ff; border: 1px solid var(--accent); border-radius: 6px; padding: 2px 8px; cursor: pointer;
     font-variant-numeric: tabular-nums; min-width: 25ch; text-align: left; }
 .markbtn:active { background: var(--accent); color: #fff; }
@@ -350,7 +352,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
         <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to the local time and time zone there (timeanddate.com; copy the place from there, or download the GPX, for a map), so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The log header shows the latest speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative). <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). 
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
-        <p><b>mark</b> (above the log) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a row in the <b>time</b> lane at that exact moment (tap the row to give it a colour), with the location when it is on (a waypoint in the GPX); its <b>rtt</b> is that ±N, the device's own lane: CPU, memory, UI.</p>
+        <p><b>mark</b> (above the log, on the right) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a row in the <b>time</b> lane at that exact moment (tap the row to give it a colour), with the location when it is on (a waypoint in the GPX); its <b>rtt</b> is that ±N, the device's own lane: CPU, memory, UI.</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
             Nothing is stored unless you turn on <b>persist</b> (the storage button): then the log is kept in IndexedDB, in one database, <code>kuki</code>, and survives restarts; turn it off to remove it. The bin button next to it clears the log and all metrics.
             Anything else the Browser card counts was put there by you or a browser extension. To look yourself:</p>
@@ -448,8 +450,9 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
         </div>
     </section>
 
+    <div class="markbar" id="markBar"><button id="markBtn" type="button" class="markbtn" title="Log this moment in the time lane (location included when on)">mark</button></div>
     <section class="card" id="logCard">
-        <h2><span class="log-title">Log (newest first) <button id="markBtn" type="button" class="markbtn" title="Add a marker row at this moment (location included when on)">mark</button></span><span class="log-tools"><span id="motion"></span><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
+        <h2><span class="log-title">Log (newest first)</span><span class="log-tools"><span id="motion"></span><span id="logCount">0&nbsp;requests</span><span id="persistStatus"></span></span></h2>
         <div class="scroll-x">
             <table id="log">
                 <thead><tr><th>sent at (UTC)</th><th>lane</th><th>#</th><th>IP</th><th>http</th><th>response ms</th><th>rtt ms</th><th>sent B</th><th>read B</th><th>queue</th><th><a id="gpxLink" title="Download the route (GPX)">lat°, lon°</a></th><th>age s</th><th>Δ m</th><th>km/h</th><th>alt m</th></tr></thead>
@@ -479,7 +482,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.55.0';
+const APP_VERSION = '1.56.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1489,7 +1492,7 @@ function reportFile() {
     // The route header link carries its GPX file inside the report, as a data: link that needs no script.
     const gpx = doc.querySelector('#gpxLink');
     if (gpx.hasAttribute('href')) { gpx.href = 'data:application/gpx+xml;charset=utf-8,' + encodeURIComponent(gpxText()); gpx.download = gpxName(); }
-    doc.querySelectorAll('script:not(#footDetect), link[rel=manifest], link[rel=apple-touch-icon], #updateNote, .header-actions, footer, .iconbtn, #markBtn, #help:not(.open), #card-env.hidden')
+    doc.querySelectorAll('script:not(#footDetect), link[rel=manifest], link[rel=apple-touch-icon], #updateNote, .header-actions, footer, .iconbtn, #markBar, #help:not(.open), #card-env.hidden')
         .forEach((el) => el.remove());
     const name = `${document.title}.html`;
     afterPrint();
