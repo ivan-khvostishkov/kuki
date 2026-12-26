@@ -418,7 +418,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
         </div>
         <!-- Reference latencies, for reading the measured ones: the least time light in vacuum (c = 299,792.458 km/s) needs. -->
         <div class="reflight">light, at least: around the <a id="refEarth" href="https://eyes.nasa.gov/apps/solar-system/#/earth" target="_blank" rel="noopener noreferrer">Earth</a>'s equator (40,075&nbsp;km) <b>133.7&nbsp;ms</b> ·
-            to a <a href="https://eyes.nasa.gov/apps/earth/" target="_blank" rel="noopener noreferrer">geostationary satellite</a> and back (2&nbsp;×&nbsp;35,786&nbsp;km) <b>238.7&nbsp;ms</b> ·
+            to a geostationary satellite, <a href="https://eyes.nasa.gov/apps/solar-system/#/sc_goes_15" target="_blank" rel="noopener noreferrer">GOES 15</a>, and back (2&nbsp;×&nbsp;35,800&nbsp;km) <b>238.8&nbsp;ms</b> ·
             to the <a id="refMoon" href="https://eyes.nasa.gov/apps/solar-system/#/moon" target="_blank" rel="noopener noreferrer">Moon</a> (384,400&nbsp;km, mean) <b>1282.2&nbsp;ms</b> one way ·
             speed of sound <b>1,235&nbsp;km/h</b> (343&nbsp;m/s, air at 20&nbsp;°C), of light <b>1,079,252,849&nbsp;km/h</b></div>
     </section>
@@ -495,7 +495,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.59.0';
+const APP_VERSION = '1.60.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -1896,8 +1896,9 @@ const CERTS_RECORDED = '2026-12-11';
 renderEnv();
 setInterval(renderEnv, 5000);
 
-// Reference bodies on NASA's Eyes apps (live, interactive): the Earth and the Moon in Eyes on the Solar System,
-// geostationary satellites (the GOES weather satellites among them) in Eyes on the Earth.
+// Reference bodies on NASA's Eyes on the Solar System (live, interactive), which is also where the figures come
+// from: the Earth's equatorial radius in its model, 6,378.137 km (2π·r = 40,075 km); GOES 15, a geostationary
+// weather satellite, "about 35,800 km above the Earth"; the Moon "an average of 384,400 km away".
 $('appVersion').textContent = 'v' + APP_VERSION;
 $('footVersion').textContent = 'v' + APP_VERSION;
 
