@@ -350,7 +350,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
         <p><b>Location</b> (pin button, off by default). Asks for your location and logs it with every request, linked to the local time and time zone there (timeanddate.com; copy the place from there, or download the GPX, for a map), so you can see where in the building the connection dropped. Once two requests are located, the <b>lat°, lon°</b> header downloads the route as a GPX file, for Wikiloc, Strava, Google Earth or any map app, with a waypoint at every timeout or failure. The log header shows the latest speed and the acceleration in g, from the two latest speeds at least 3&nbsp;s apart (braking is negative). <b>km/h</b> is the ground speed: from this fix back to the first earlier one taken at least 3&nbsp;s before and farther away than twice their two error radii added, so standing still with a wandering fix reads as a dash, not as speed. <b>alt m</b> is the GPS altitude with its accuracy (web pages cannot read the barometer). 
             The location never leaves this page. If the browser asks, allow it; on an iPhone, Safari also needs Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App.</p>
         <p><b>Browser card</b> (window button, hidden by default). Hidden, the live metrics fit on one screen, with the log below. Like the help, it goes into reports only when shown.</p>
-        <p><b>mark</b> (above the log) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a <b>mark</b> row at that exact moment (tap the row to give it a colour), with the location when it is on (a waypoint in the GPX); its <b>rtt</b> is that ±N, the device's own lane: CPU, memory, UI.</p>
+        <p><b>mark</b> (above the log) is a live UTC clock; ±N&nbsp;ms is the time between its last two redraws, so a slow or throttled page shows. Pressing it logs a row in the <b>time</b> lane at that exact moment (tap the row to give it a colour), with the location when it is on (a waypoint in the GPX); its <b>rtt</b> is that ±N, the device's own lane: CPU, memory, UI.</p>
         <p><b>Cookies and storage.</b> This page sets no cookies. Its service worker keeps only the app's own files, so it opens offline.
             Nothing is stored unless you turn on <b>persist</b> (the storage button): then the log is kept in IndexedDB, in one database, <code>kuki</code>, and survives restarts; turn it off to remove it. The bin button next to it clears the log and all metrics.
             Anything else the Browser card counts was put there by you or a browser extension. To look yourself:</p>
@@ -479,7 +479,7 @@ html.paged .counters { margin-top: 4px; font-size: 0.7rem; }
 'use strict';
 
 // Bumped with every change. sw.js carries the same version: it names the offline cache.
-const APP_VERSION = '1.54.0';
+const APP_VERSION = '1.55.0';
 const INTERVAL_MS = 1000;
 const CONNECT_TIMEOUT_MS = 2000;
 const RESPONSE_TIMEOUT_MS = 2000;
@@ -945,7 +945,7 @@ const logStore = (() => {
                     else if (href) td.append(Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer', textContent: text }));
                     tr.append(td);
                 }
-                if (tr.cells[1] && tr.cells[1].textContent === 'mark' && colours.has(tr.cells[0].textContent)) paintMark(tr, colours.get(tr.cells[0].textContent));
+                if (isMarkRow(tr) && colours.has(tr.cells[0].textContent)) paintMark(tr, colours.get(tr.cells[0].textContent));
                 frag.append(tr);
                 rows++;
             }
@@ -1513,6 +1513,8 @@ async function saveFile(file) {
 $('downloadBtn').addEventListener('click', downloadReport);
 
 // ---------- mark colours: tap a mark row, pick a dot; the row takes that background ----------
+// Mark rows are in the "time" lane ("mark" before v1.55.0).
+const isMarkRow = (tr) => !!tr.cells[1] && (tr.cells[1].textContent === 'time' || tr.cells[1].textContent === 'mark');
 const MARK_COLOURS = [['red', '#ef4444'], ['orange', '#f97316'], ['yellow', '#facc15'], ['green', '#22c55e'], ['cyan', '#06b6d4'], ['blue', '#3b82f6'], ['magenta', '#d946ef'], ['white', '#ffffff'], ['gray', '#777777'], ['black', '#000000']];
 function paintMark(tr, colour) {
     for (const td of tr.cells) {
@@ -1526,7 +1528,7 @@ function paintMark(tr, colour) {
     logBody.addEventListener('click', (e) => {
         if (e.target.closest('a')) return; // the row's links still work
         const tr = e.target.closest('tr');
-        if (!tr || !tr.cells[1] || tr.cells[1].textContent !== 'mark') return;
+        if (!tr || !isMarkRow(tr)) return;
         close();
         pal = document.createElement('div');
         pal.className = 'palette';
@@ -1556,7 +1558,7 @@ function paintMark(tr, colour) {
 
 // ---------- mark: a marker row at the moment of the press, with the location when it is on ----------
 // The button is a clock, redrawn on every frame: the current UTC time and, as ±N ms, the time between its last
-// two redraws, so a busy or throttled page shows. A press logs a "mark" row, stamped with the exact time of the
+// two redraws, so a busy or throttled page shows. A press logs a row in the "time" lane, stamped with the exact time of the
 // press (the event's own timestamp), without lane, address or HTTP data, but with location, speed and altitude.
 (() => {
     const btn = $('markBtn');
@@ -1575,7 +1577,7 @@ function paintMark(tr, colour) {
         const tr = document.createElement('tr');
         const sent = cell('', 'lane-mark');
         sent.append(tzLink(clock(when)));
-        tr.append(sent, cell('mark', 'lane-mark'));
+        tr.append(sent, cell('time', 'lane-mark'));
         for (let i = 0; i < 13; i++) tr.append(cell(''));
         // The mark lane measures the device itself (CPU, memory, UI): its rtt is the time between the clock's
         // last two redraws, the accuracy of this mark.
@@ -1609,9 +1611,9 @@ function gpxText() {
         if (!m) continue;
         const http = tr.cells[4].textContent;
         const ele = tr.cells[14] ? parseFloat(tr.cells[14].textContent.replace(/±\s*\d+/, '').trim()) : NaN; // "±9 352" (or "352 ±9" before v1.51.0)
-        const mark = tr.cells[1].textContent === 'mark';
+        const mark = isMarkRow(tr);
         pts.push({ lat: m[1], lon: m[2], ele: isFinite(ele) ? `<ele>${ele}</ele>` : '', t: tr.cells[0].textContent, ok: /^2\d\d$/.test(http), mark,
-            what: mark ? `mark ${tr.cells[0].textContent.slice(11, 19)}` : `${tr.cells[1].textContent} #${tr.cells[2].textContent} ${http}` });
+            what: mark ? `time ${tr.cells[0].textContent.slice(11, 19)}` : `${tr.cells[1].textContent} #${tr.cells[2].textContent} ${http}` });
     }
     pts.sort((x, y) => x.t < y.t ? -1 : x.t > y.t ? 1 : 0);
     // Waypoints where a request timed out or failed: where the connection dropped.
